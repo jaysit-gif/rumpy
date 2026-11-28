@@ -1,0 +1,40 @@
+[package]
+name = "rumpy-core"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+description = "Row-major f64 matrices for rumpy"
+keywords = ["matrix", "linear-algebra"]
+categories = ["mathematics", "science"]
+
+[lib]
+name = "rumpy_core"
+# rlib so `cargo test` and other Rust crates can link normally.
+# cdylib so maturin can load the same crate as a Python extension.
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+# `cargo test` leaves this off: PyO3 is not built and no Python is required.
+# Maturin must pass `--features extension-module`. That enables PyO3 and
+# PyO3's `extension-module`, so the cdylib exports `PyInit_rumpy_core` and
+# does not link libpython. The interpreter provides those symbols when the
+# extension is imported.
+extension-module = ["pyo3/extension-module"]
+
+[dependencies]
+# `matmul_parallel` forks the seven Strassen products with `rayon::join`.
+rayon = "1.12"
+thiserror = "2"
+pyo3 = { version = "0.30", optional = true }
+
+[dev-dependencies]
+criterion = "0.8"
+
+[[bench]]
+name = "matrix"
+harness = false
+
+[[bench]]
+name = "matmul"
+harness = false

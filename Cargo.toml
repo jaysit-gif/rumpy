@@ -1,0 +1,8 @@
+[workspace]
+resolver = "2"
+members = ["rumpy-core"]
+
+# Numeric kernels benefit from cross-crate inlining once Python bindings
+# depend on this library. Dev builds keep the default profile.
+[profile.release]
+lto = "thin"

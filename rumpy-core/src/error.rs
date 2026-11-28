@@ -1,0 +1,64 @@
+//! Failures from matrix construction and multiplication.
+
+use thiserror::Error;
+
+/// Errors returned by [`crate::Matrix`] and the multiplication kernels.
+#[derive(Debug, Error, Clone, PartialEq, Eq)]
+pub enum Error {
+    /// `data.len()` was not `rows * cols`.
+    #[error("expected {expected} elements for a {rows}×{cols} matrix, got {actual}")]
+    InvalidData {
+        /// Requested row count.
+        rows: usize,
+        /// Requested column count.
+        cols: usize,
+        /// `rows * cols`, when that product fits in `usize`.
+        expected: usize,
+        /// Length of the buffer that was supplied.
+        actual: usize,
+    },
+
+    /// Two matrices cannot be combined because their shapes disagree.
+    ///
+    /// Multiplication returns this when the inner dimensions differ.
+    #[error("dimension mismatch: {rows}×{cols} is not compatible with {other_rows}×{other_cols}")]
+    DimensionMismatch {
+        /// Row count of the left matrix.
+        rows: usize,
+        /// Column count of the left matrix.
+        cols: usize,
+        /// Row count of the right matrix.
+        other_rows: usize,
+        /// Column count of the right matrix.
+        other_cols: usize,
+    },
+
+    /// `rows * cols` does not fit in `usize`, so the buffer cannot be allocated.
+    #[error("dimensions {rows}×{cols} do not fit in memory")]
+    DimensionOverflow {
+        /// Requested row count.
+        rows: usize,
+        /// Requested column count.
+        cols: usize,
+    },
+
+    /// A tiled kernel was given a block edge of zero.
+    ///
+    /// [`crate::blocked_matmul`] steps by this value, so zero would panic.
+    #[error("block size must be at least 1, got {block_size}")]
+    InvalidBlockSize {
+        /// The rejected block edge.
+        block_size: usize,
+    },
+
+    /// Strassen was asked to split a square whose side is odd.
+    ///
+    /// [`crate::matmul`] pads to the next power of two before calling
+    /// [`crate::strassen_matmul`]. A direct call on an odd square larger than
+    /// the leaf returns this error.
+    #[error("cannot split an odd {dim}×{dim} matrix into equal quadrants")]
+    OddDimension {
+        /// The odd side length.
+        dim: usize,
+    },
+}

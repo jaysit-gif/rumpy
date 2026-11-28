@@ -1,0 +1,344 @@
+//! Dense row-major `f64` matrix.
+//!
+//! Element `(row, col)` is stored at index `row * cols + col`. The buffer
+//! length is always `rows * cols`. Fields stay private so callers cannot
+//! break that length.
+
+use crate::error::Error;
+use std::fmt;
+
+/// Dense matrix of [`f64`] values in row-major order.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Matrix {
+    rows: usize,
+    cols: usize,
+    data: Vec<f64>,
+}
+
+impl Matrix {
+    /// `rows × cols` matrix filled with `0.0`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `rows * cols` overflows `usize`. [`Matrix::from_vec`] returns
+    /// [`Error::DimensionOverflow`] for the same condition instead of panicking.
+    pub fn zeros(rows: usize, cols: usize) -> Self {
+        let len = rows.checked_mul(cols).unwrap_or_else(|| {
+            panic!("dimensions {rows}×{cols} do not fit in memory");
+        });
+        Self {
+            rows,
+            cols,
+            data: vec![0.0; len],
+        }
+    }
+
+    /// Builds a matrix from a row-major buffer.
+    ///
+    /// # Errors
+    ///
+    /// - [`Error::DimensionOverflow`] if `rows * cols` overflows `usize`.
+    /// - [`Error::InvalidData`] if `data.len()` is not `rows * cols`.
+    pub fn from_vec(rows: usize, cols: usize, data: Vec<f64>) -> Result<Self, Error> {
+        let Some(expected) = rows.checked_mul(cols) else {
+            return Err(Error::DimensionOverflow { rows, cols });
+        };
+        if data.len() != expected {
+            return Err(Error::InvalidData {
+                rows,
+                cols,
+                expected,
+                actual: data.len(),
+            });
+        }
+        Ok(Self { rows, cols, data })
+    }
+
+    /// `(rows, cols)`.
+    #[inline]
+    pub fn shape(&self) -> (usize, usize) {
+        (self.rows, self.cols)
+    }
+
+    /// Both dimensions are non-zero powers of two.
+    ///
+    /// Strassen's quadrant split needs this. `0` is not a power of two, and
+    /// `1` is (`2^0`).
+    #[inline]
+    pub fn is_power_of_two_dims(&self) -> bool {
+        self.rows.is_power_of_two() && self.cols.is_power_of_two()
+    }
+
+    /// Value at `(row, col)`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the index is outside the shape. In debug builds the
+    /// row-major helper checks the index before the buffer is touched.
+    #[inline]
+    pub fn get(&self, row: usize, col: usize) -> f64 {
+        self.data[self.offset(row, col)]
+    }
+
+    /// Writes `value` at `(row, col)`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the index is outside the shape.
+    #[inline]
+    pub fn set(&mut self, row: usize, col: usize, value: f64) {
+        let offset = self.offset(row, col);
+        self.data[offset] = value;
+    }
+
+    /// Element-wise sum.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::DimensionMismatch`] when the shapes differ.
+    pub fn add(&self, other: &Self) -> Result<Self, Error> {
+        self.elementwise(other, |left, right| left + right)
+    }
+
+    /// Element-wise difference, `self - other`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::DimensionMismatch`] when the shapes differ.
+    pub fn sub(&self, other: &Self) -> Result<Self, Error> {
+        self.elementwise(other, |left, right| left - right)
+    }
+
+    /// Splits an even square into `(A11, A12, A21, A22)`.
+    ///
+    /// `A11` is the top-left quadrant. Each piece is `(n/2)×(n/2)`.
+    ///
+    /// # Panics
+    ///
+    /// Panics unless the matrix is a non-empty square with an even side.
+    /// [`crate::matmul`] pads to a power of two before Strassen splits.
+    pub fn split_quadrants(&self) -> (Self, Self, Self, Self) {
+        assert!(
+            self.rows == self.cols && self.rows > 0 && self.rows % 2 == 0,
+            "split_quadrants requires a non-empty even square, got {}×{}",
+            self.rows,
+            self.cols,
+        );
+        let half = self.rows / 2;
+        let mut top_left = Self::zeros(half, half);
+        let mut top_right = Self::zeros(half, half);
+        let mut bottom_left = Self::zeros(half, half);
+        let mut bottom_right = Self::zeros(half, half);
+        for row in 0..half {
+            for col in 0..half {
+                top_left.set(row, col, self.get(row, col));
+                top_right.set(row, col, self.get(row, col + half));
+                bottom_left.set(row, col, self.get(row + half, col));
+                bottom_right.set(row, col, self.get(row + half, col + half));
+            }
+        }
+        (top_left, top_right, bottom_left, bottom_right)
+    }
+
+    /// Builds a matrix from four equal blocks `(C11, C12, C21, C22)`.
+    ///
+    /// The result has twice as many rows and twice as many columns as one
+    /// block. `C11` is the top-left block.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::DimensionMismatch`] when the four blocks do not share a shape.
+    pub fn combine_quadrants(
+        top_left: &Self,
+        top_right: &Self,
+        bottom_left: &Self,
+        bottom_right: &Self,
+    ) -> Result<Self, Error> {
+        let shape = top_left.shape();
+        for block in [top_right, bottom_left, bottom_right] {
+            if block.shape() != shape {
+                return Err(Error::DimensionMismatch {
+                    rows: shape.0,
+                    cols: shape.1,
+                    other_rows: block.rows,
+                    other_cols: block.cols,
+                });
+            }
+        }
+        let (half_rows, half_cols) = shape;
+        let mut out = Self::zeros(half_rows * 2, half_cols * 2);
+        for row in 0..half_rows {
+            for col in 0..half_cols {
+                out.set(row, col, top_left.get(row, col));
+                out.set(row, col + half_cols, top_right.get(row, col));
+                out.set(row + half_rows, col, bottom_left.get(row, col));
+                out.set(row + half_rows, col + half_cols, bottom_right.get(row, col));
+            }
+        }
+        Ok(out)
+    }
+
+    fn elementwise(&self, other: &Self, op: impl Fn(f64, f64) -> f64) -> Result<Self, Error> {
+        if self.shape() != other.shape() {
+            let (other_rows, other_cols) = other.shape();
+            return Err(Error::DimensionMismatch {
+                rows: self.rows,
+                cols: self.cols,
+                other_rows,
+                other_cols,
+            });
+        }
+        let mut out = Self::zeros(self.rows, self.cols);
+        for row in 0..self.rows {
+            for col in 0..self.cols {
+                out.set(row, col, op(self.get(row, col), other.get(row, col)));
+            }
+        }
+        Ok(out)
+    }
+
+    /// Returns a new matrix with rows and columns swapped.
+    ///
+    /// The result is also row-major: output `(col, row)` is input `(row, col)`.
+    #[must_use]
+    pub fn transpose(&self) -> Self {
+        let mut data = vec![0.0; self.data.len()];
+        for row in 0..self.rows {
+            for col in 0..self.cols {
+                data[col * self.rows + row] = self.data[self.offset(row, col)];
+            }
+        }
+        Self {
+            rows: self.cols,
+            cols: self.rows,
+            data,
+        }
+    }
+
+    /// Row-major index of `(row, col)`.
+    ///
+    /// `debug_assert` fires in debug builds when the index is outside the
+    /// shape. Release builds still panic, because the buffer index is
+    /// bounds-checked.
+    #[inline]
+    fn offset(&self, row: usize, col: usize) -> usize {
+        debug_assert!(
+            row < self.rows && col < self.cols,
+            "index ({row}, {col}) out of bounds for a {}×{} matrix",
+            self.rows,
+            self.cols,
+        );
+        row * self.cols + col
+    }
+}
+
+impl fmt::Display for Matrix {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        writeln!(f, "{}×{}", self.rows, self.cols)?;
+        for row in 0..self.rows {
+            write!(f, "[")?;
+            for col in 0..self.cols {
+                if col > 0 {
+                    write!(f, " ")?;
+                }
+                write!(f, "{}", self.get(row, col))?;
+            }
+            write!(f, "]")?;
+            if row + 1 != self.rows {
+                writeln!(f)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zeros_and_from_vec_agree_on_shape_and_row_major_order() {
+        let zeros = Matrix::zeros(2, 3);
+        assert_eq!(zeros.shape(), (2, 3));
+        assert_eq!(zeros.get(0, 0), 0.0);
+        assert_eq!(zeros.get(1, 2), 0.0);
+
+        let mut matrix = Matrix::from_vec(2, 3, vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0]).unwrap();
+        assert_eq!(matrix.shape(), (2, 3));
+        // Row 1 starts at index 3: [4, 5, 6].
+        assert_eq!(matrix.get(1, 0), 4.0);
+        assert_eq!(matrix.get(1, 2), 6.0);
+        matrix.set(0, 2, 9.5);
+        assert_eq!(matrix.get(0, 2), 9.5);
+        assert_eq!(matrix.get(0, 1), 2.0);
+    }
+
+    #[test]
+    fn from_vec_rejects_a_buffer_whose_length_does_not_match() {
+        let err = Matrix::from_vec(2, 2, vec![1.0, 2.0]).unwrap_err();
+        assert_eq!(
+            err,
+            Error::InvalidData {
+                rows: 2,
+                cols: 2,
+                expected: 4,
+                actual: 2,
+            }
+        );
+
+        let dim = 1usize << (usize::BITS / 2);
+        assert!(matches!(
+            Matrix::from_vec(dim, dim, Vec::new()),
+            Err(Error::DimensionOverflow { rows, cols }) if rows == dim && cols == dim
+        ));
+    }
+
+    #[test]
+    fn power_of_two_transpose_and_display() {
+        let square = Matrix::from_vec(2, 4, vec![1.0; 8]).unwrap();
+        assert!(square.is_power_of_two_dims());
+
+        let rectangular = Matrix::from_vec(2, 3, vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0]).unwrap();
+        assert!(!rectangular.is_power_of_two_dims());
+        assert!(!Matrix::zeros(0, 4).is_power_of_two_dims());
+        assert!(Matrix::zeros(1, 1).is_power_of_two_dims());
+
+        let transposed = rectangular.transpose();
+        assert_eq!(transposed.shape(), (3, 2));
+        assert_eq!(transposed.get(0, 0), 1.0);
+        assert_eq!(transposed.get(0, 1), 4.0);
+        assert_eq!(transposed.get(2, 0), 3.0);
+        assert_eq!(transposed.get(2, 1), 6.0);
+        assert_eq!(transposed.transpose(), rectangular);
+
+        assert_eq!(rectangular.to_string(), "2×3\n[1 2 3]\n[4 5 6]");
+        assert_eq!(Matrix::zeros(0, 3).to_string(), "0×3\n");
+    }
+
+    #[test]
+    fn add_sub_and_quadrant_roundtrip() {
+        let left = Matrix::from_vec(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
+        let right = Matrix::from_vec(2, 2, vec![5.0, -1.0, 0.0, 4.0]).unwrap();
+        assert_eq!(
+            left.add(&right).unwrap(),
+            Matrix::from_vec(2, 2, vec![6.0, 1.0, 3.0, 8.0]).unwrap()
+        );
+        assert_eq!(
+            left.sub(&right).unwrap(),
+            Matrix::from_vec(2, 2, vec![-4.0, 3.0, 3.0, 0.0]).unwrap()
+        );
+        assert!(matches!(
+            left.add(&Matrix::zeros(2, 1)),
+            Err(Error::DimensionMismatch { .. })
+        ));
+
+        let square = Matrix::from_vec(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
+        let (a11, a12, a21, a22) = square.split_quadrants();
+        assert_eq!(a11.get(0, 0), 1.0);
+        assert_eq!(a12.get(0, 0), 2.0);
+        assert_eq!(a21.get(0, 0), 3.0);
+        assert_eq!(a22.get(0, 0), 4.0);
+        let restored = Matrix::combine_quadrants(&a11, &a12, &a21, &a22).unwrap();
+        assert_eq!(restored, square);
+    }
+}
