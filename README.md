@@ -2,6 +2,8 @@
 
 `rumpy-core` multiplies row-major `f64` matrices with Strassen's algorithm.
 
+Library documentation: [DOCS.md](DOCS.md).
+
 ## Algorithm
 
 Strassen splits a square into four quadrants and forms seven products instead of eight:
