@@ -131,10 +131,14 @@ def test_out_buffer_is_written_and_returned():
 def test_bad_out_raises_invalid_input():
     with pytest.raises(InvalidInputError, match="float64"):
         matmul(_A2, _B2, out=[[0.0, 0.0], [0.0, 0.0]])
-    with pytest.raises(InvalidInputError, match="dtype"):
+    with pytest.raises(ValueError, match="dtype"):
         matmul(_A2, _B2, out=np.zeros((2, 2), dtype=np.float32))
-    with pytest.raises(InvalidInputError, match="shape"):
+    with pytest.raises(ValueError, match="shape"):
         matmul(_A2, _B2, out=np.zeros((3, 3), dtype=np.float64))
+    fortran = np.zeros((2, 2), dtype=np.float64, order="F")
+    assert not fortran.flags["C_CONTIGUOUS"]
+    with pytest.raises(ValueError, match="C-contiguous"):
+        matmul(_A2, _B2, out=fortran)
     frozen = np.zeros((2, 2), dtype=np.float64)
     frozen.setflags(write=False)
     with pytest.raises(InvalidInputError, match="writeable"):

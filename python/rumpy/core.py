@@ -36,8 +36,8 @@ def matmul(a, b, *, leaf_size: int = 64, out=None):
         a: Left matrix of shape ``(m, k)``.
         b: Right matrix of shape ``(k, n)``.
         leaf_size: Strassen cutoff. ``0`` selects the plain triple loop.
-        out: Optional writeable ``float64`` array of shape ``(m, n)``. The
-            product is stored in this array.
+        out: Optional C-contiguous, writeable ``float64`` array of shape
+            ``(m, n)``. The product is stored in this array.
 
     Returns:
         The product. A NumPy ``a`` returns a new ``float64`` array. A list or
@@ -47,8 +47,10 @@ def matmul(a, b, *, leaf_size: int = 64, out=None):
     Raises:
         DimensionMismatchError: The column count of ``a`` differs from the
             row count of ``b``.
-        InvalidInputError: An operand, ``leaf_size``, or ``out`` cannot be
-            used, or the Rust core reports an input failure.
+        InvalidInputError: An operand or ``leaf_size`` cannot be used, ``out``
+            is not a NumPy array, or the Rust core reports an input failure.
+        ValueError: ``out`` is not a C-contiguous ``float64`` array whose
+            shape is ``(m, n)``.
         CoreError: The Rust core fails for a reason other than those input
             failures.
 
@@ -70,7 +72,7 @@ def matmul(a, b, *, leaf_size: int = 64, out=None):
 
     product = _call_core(a_rows, b_rows, checked_leaf)
     if out is not None:
-        np.copyto(out, np.asarray(product, dtype=np.float64), casting="no")
+        np.copyto(out, np.asarray(product, dtype=np.float64))
         return out
 
     like = a if isinstance(a, np.ndarray) else None
@@ -83,15 +85,16 @@ def matmul_into(a, b, out, leaf_size: int = 64):
     Args:
         a: Left matrix of shape ``(m, k)``.
         b: Right matrix of shape ``(k, n)``.
-        out: Writeable ``float64`` array of shape ``(m, n)``.
+        out: C-contiguous, writeable ``float64`` array of shape ``(m, n)``.
         leaf_size: Strassen cutoff. ``0`` uses the plain triple loop.
 
     Returns:
         ``out``, filled with the product.
 
     Raises:
-        InvalidInputError: ``out`` is missing or is not a writeable
-            ``float64`` array of the product shape.
+        InvalidInputError: ``out`` is missing or is not a NumPy array.
+        ValueError: ``out`` is not a C-contiguous ``float64`` array of the
+            product shape.
         DimensionMismatchError: The inner dimensions of ``a`` and ``b`` differ.
         CoreError: The Rust core fails unexpectedly.
 
@@ -146,10 +149,14 @@ def _validate_out(out: object, shape: tuple[int, int]) -> None:
         raise InvalidInputError(
             f"out must be a float64 numpy.ndarray, got {type(out).__name__}"
         )
+    if out.ndim != 2 or out.shape != shape:
+        raise ValueError(
+            f"out must be 2-dimensional with shape {shape}, got shape {tuple(out.shape)}"
+        )
     if out.dtype != np.float64:
-        raise InvalidInputError(f"out dtype must be float64, got {out.dtype}")
-    if out.shape != shape:
-        raise InvalidInputError(f"out shape must be {shape}, got {tuple(out.shape)}")
+        raise ValueError(f"out dtype must be float64, got {out.dtype}")
+    if not out.flags["C_CONTIGUOUS"]:
+        raise ValueError("out must be C-contiguous")
     if not out.flags.writeable:
         raise InvalidInputError("out array is not writeable")
 

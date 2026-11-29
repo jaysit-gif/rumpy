@@ -68,7 +68,7 @@ matmul(a, b, *, leaf_size: int = 64, out=None)
 | `a` | Left matrix, shape `(m, k)`. |
 | `b` | Right matrix, shape `(k, n)`. |
 | `leaf_size` | Strassen cutoff. An integer greater than or equal to 0. |
-| `out` | Optional writeable `float64` array of shape `(m, n)`. |
+| `out` | Optional C-contiguous, writeable `float64` array of shape `(m, n)`. |
 
 The result follows the left operand when `out` is omitted:
 
@@ -79,7 +79,7 @@ The result follows the left operand when `out` is omitted:
 
 `Matrix` is the type alias for those two containers: `numpy.ndarray` or `list[list[float]]`. A tuple of rows is accepted as input and returns a nested list.
 
-When `out` is given, the product is copied into that array and the same object is returned. `out` must already be `float64`, writeable, and shaped `(m, n)`. `matmul` does not cast or resize it.
+When `out` is given, the product is copied into that array with `numpy.copyto` and the same object is returned. `out` must already be a C-contiguous, writeable `float64` array of shape `(m, n)`. `matmul` does not cast or resize it. A wrong shape, a wrong dtype, or a Fortran-order array raises `ValueError`. A value that is not a NumPy array raises `InvalidInputError`.
 
 `matmul_into(a, b, out, leaf_size=64)` is the same call with `out` required.
 
@@ -119,7 +119,8 @@ Every rumpy exception subclasses `RumpyError`.
 | Exception | When |
 | --- | --- |
 | `DimensionMismatchError` | `a` has shape `(m, k)` and `b` does not have `k` rows. |
-| `InvalidInputError` | An operand, `leaf_size`, or `out` cannot be used, or the core reports an input failure such as a product that does not fit in memory. |
+| `InvalidInputError` | An operand or `leaf_size` cannot be used, `out` is not a NumPy array, or the core reports an input failure such as a product that does not fit in memory. |
+| `ValueError` | `out` is not a C-contiguous `float64` array of shape `(m, n)`. |
 | `CoreError` | The extension fails for some other reason. The message is the extension's message, and the original exception is chained with `raise ... from`. |
 
 A shape mismatch uses this text:

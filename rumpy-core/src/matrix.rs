@@ -91,6 +91,43 @@ impl Matrix {
         self.data[offset] = value;
     }
 
+    /// Borrows row `row` as a contiguous slice of length `cols`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `row` is outside the matrix. Debug builds check the row
+    /// before the slice is formed.
+    #[inline]
+    pub(crate) fn row(&self, row: usize) -> &[f64] {
+        debug_assert!(
+            row < self.rows,
+            "row {row} out of bounds for a {}×{} matrix",
+            self.rows,
+            self.cols,
+        );
+        let start = row * self.cols;
+        &self.data[start..start + self.cols]
+    }
+
+    /// Borrows row `row` mutably as a contiguous slice of length `cols`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `row` is outside the matrix. Debug builds check the row
+    /// before the slice is formed.
+    #[inline]
+    pub(crate) fn row_mut(&mut self, row: usize) -> &mut [f64] {
+        debug_assert!(
+            row < self.rows,
+            "row {row} out of bounds for a {}×{} matrix",
+            self.rows,
+            self.cols,
+        );
+        let start = row * self.cols;
+        let cols = self.cols;
+        &mut self.data[start..start + cols]
+    }
+
     /// Element-wise sum.
     ///
     /// # Errors

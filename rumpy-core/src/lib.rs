@@ -3,9 +3,11 @@
 //! [`matmul`] multiplies with Strassen's algorithm on one thread. It pads to
 //! the next power of two, then [`strassen_matmul`] recurses until the block
 //! fits in `leaf_size` and finishes with [`blocked_matmul`]. A `leaf_size` of
-//! zero skips Strassen and calls [`naive_matmul`]. [`matmul_parallel`] is the
-//! same product; it forks the seven quadrant multiplies with rayon while the
-//! side is at least [`PARALLEL_CUTOFF`].
+//! zero skips Strassen and calls [`naive_matmul`]. Both leaves use
+//! [`simd_matmul`] (`wide::f64x4`, four columns at a time) when the row is at
+//! least four columns wide, and [`scalar_matmul`] otherwise.
+//! [`matmul_parallel`] is the same product; it forks the seven quadrant
+//! multiplies with rayon while the side is at least [`PARALLEL_CUTOFF`].
 //!
 //! `cargo test` builds the `rlib` with the default features, so PyO3 is not
 //! compiled and Python is not required. The `extension-module` feature turns
@@ -20,7 +22,7 @@ pub mod strassen;
 
 pub use error::Error;
 pub use matrix::Matrix;
-pub use naive::{blocked_matmul, naive_matmul};
+pub use naive::{blocked_matmul, naive_matmul, scalar_matmul, simd_matmul};
 pub use strassen::{strassen_matmul, strassen_matmul_parallel, PARALLEL_CUTOFF};
 
 /// Product `a * b` by Strassen's algorithm.

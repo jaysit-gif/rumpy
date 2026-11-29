@@ -6,11 +6,20 @@
 //!
 //! Sides of 512 and 1024 take hundreds of milliseconds per product, so their
 //! measurement window is longer than the one used for 64, 128, and 256.
+//!
+//! `scalar` and `simd` run only at 64 and 128. They compare
+//! [`scalar_matmul`](rumpy_core::scalar_matmul) with
+//! [`simd_matmul`](rumpy_core::simd_matmul) directly. The `naive` id is the
+//! public [`naive_matmul`](rumpy_core::naive_matmul), which uses the SIMD
+//! kernel at every size here.
 
 use criterion::{
     criterion_group, criterion_main, BenchmarkId, Criterion, SamplingMode, Throughput,
 };
-use rumpy_core::{blocked_matmul, naive_matmul, strassen_matmul, strassen_matmul_parallel, Matrix};
+use rumpy_core::{
+    blocked_matmul, naive_matmul, scalar_matmul, simd_matmul, strassen_matmul,
+    strassen_matmul_parallel, Matrix,
+};
 use std::time::Duration;
 
 const LEAF_SIZE: usize = 64;
@@ -50,6 +59,22 @@ fn matmul_sizes(c: &mut Criterion) {
                 )
             });
         });
+        if n == 64 || n == 128 {
+            group.bench_with_input(BenchmarkId::new("scalar", n), &n, |bencher, _| {
+                bencher.iter(|| {
+                    std::hint::black_box(
+                        scalar_matmul(std::hint::black_box(&a), std::hint::black_box(&b)).unwrap(),
+                    )
+                });
+            });
+            group.bench_with_input(BenchmarkId::new("simd", n), &n, |bencher, _| {
+                bencher.iter(|| {
+                    std::hint::black_box(
+                        simd_matmul(std::hint::black_box(&a), std::hint::black_box(&b)).unwrap(),
+                    )
+                });
+            });
+        }
         group.bench_with_input(BenchmarkId::new("blocked", n), &n, |bencher, _| {
             bencher.iter(|| {
                 std::hint::black_box(

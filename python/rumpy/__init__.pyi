@@ -63,7 +63,8 @@ def matmul(
             A list returns a list.
         b: Right matrix of shape ``(k, n)``.
         leaf_size: Strassen cutoff. ``0`` selects the plain triple loop.
-        out: Optional writeable ``float64`` array of shape ``(m, n)``.
+        out: Optional C-contiguous, writeable ``float64`` array of shape
+            ``(m, n)``.
 
     Returns:
         The ``(m, n)`` product. The overloads narrow this ``Matrix`` union:
@@ -73,7 +74,10 @@ def matmul(
     Raises:
         DimensionMismatchError: The column count of ``a`` differs from the
             row count of ``b``.
-        InvalidInputError: An operand, ``leaf_size``, or ``out`` cannot be used.
+        InvalidInputError: An operand or ``leaf_size`` cannot be used, or
+            ``out`` is not a NumPy array.
+        ValueError: ``out`` is not a C-contiguous ``float64`` array of shape
+            ``(m, n)``.
         CoreError: The Rust core fails unexpectedly.
     """
 
@@ -88,7 +92,7 @@ def matmul_into(
     Args:
         a: Left matrix of shape ``(m, k)``.
         b: Right matrix of shape ``(k, n)``.
-        out: Writeable ``float64`` array of shape ``(m, n)``.
+        out: C-contiguous, writeable ``float64`` array of shape ``(m, n)``.
         leaf_size: Strassen cutoff. ``0`` uses the plain triple loop.
 
     Returns:

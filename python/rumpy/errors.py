@@ -29,8 +29,9 @@ class InvalidInputError(RumpyError):
     """An argument is outside the matrices or options rumpy accepts.
 
     Ragged rows, booleans, non-numeric values, empty matrices, a negative
-    ``leaf_size``, and an ``out`` array of the wrong shape or dtype raise
-    this error.
+    ``leaf_size``, and an ``out`` value that is not a NumPy array raise this
+    error. A NumPy ``out`` with the wrong shape, dtype, or layout raises
+    ``ValueError``.
 
     Examples:
         >>> from rumpy import InvalidInputError, RumpyError

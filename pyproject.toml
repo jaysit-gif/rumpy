@@ -3,25 +3,52 @@ requires = ["maturin>=1.7,<2.0"]
 build-backend = "maturin"
 
 [project]
-name = "rumpy"
+# Distribution name on PyPI. The import name stays `rumpy`.
+name = "nrumpy"
 version = "0.1.0"
-description = "Strassen matrix multiplication"
+description = "Strassen matrix multiplication for NumPy arrays and nested lists"
 readme = "README.md"
 requires-python = ">=3.10"
+authors = [
+  { name = "Jayadithya Dhurwey", email = "jayadithya.dhurwey@gmail.com" },
+]
+keywords = ["matrix", "linear-algebra", "strassen", "numpy"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Science/Research",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Rust",
+  "Topic :: Scientific/Engineering :: Mathematics",
+  "Typing :: Typed",
+]
 dependencies = ["numpy>=1.26"]
 
 [project.optional-dependencies]
 test = ["pytest>=8"]
+
+[project.urls]
+Homepage = "https://github.com/jaysit-gif/rumpy"
+Repository = "https://github.com/jaysit-gif/rumpy"
+Documentation = "https://github.com/jaysit-gif/rumpy/blob/main/DOCS.md"
 
 [tool.maturin]
 # Mixed layout: python/rumpy is bundled next to the compiled extension.
 # The workspace root is a virtual manifest, so the crate is rumpy-core.
 # Its #[pymodule] is rumpy_core. extension-module builds a cdylib that does
 # not link libpython; the interpreter provides those symbols at import time.
+# "pypi" rejects platform tags that PyPI will not accept.
 manifest-path = "rumpy-core/Cargo.toml"
 python-source = "python"
 module-name = "rumpy.rumpy_core"
 features = ["extension-module"]
+bindings = "pyo3"
+compatibility = "pypi"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
