@@ -27,8 +27,11 @@ jobs:
       # manylinux image, which gets its own toolchain below.
       - uses: dtolnay/rust-toolchain@stable
 
+      # v2.21.0 copies the tree into the manylinux container with docker cp.
+      # Those files keep the runner uid, so pip wheel fails on Linux only.
+      # v2.21.1 copies with tar and the container can read the project.
       - name: Build wheels
-        uses: pypa/cibuildwheel@v2.21.0
+        uses: pypa/cibuildwheel@v2.21.1
         env:
           # 3.9 is included in the selector. requires-python is >=3.10, so
           # cibuildwheel skips those builds. 3.13 in this action is 3.13.0rc2.
