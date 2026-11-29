@@ -1,0 +1,52 @@
+"""Exceptions raised by the rumpy Python API."""
+
+
+class RumpyError(Exception):
+    """Base class for errors raised by rumpy.
+
+    Examples:
+        >>> from rumpy import RumpyError
+        >>> issubclass(RumpyError, Exception)
+        True
+    """
+
+
+class DimensionMismatchError(RumpyError):
+    """The inner dimensions of the two operands disagree.
+
+    ``matmul`` raises this when ``a`` has shape ``(m, k)`` and ``b`` has a
+    row count other than ``k``. A typical message is
+    ``shapes (2,3) and (4,5) not aligned: 3 (dim 1) != 4 (dim 0)``.
+
+    Examples:
+        >>> from rumpy import DimensionMismatchError, RumpyError
+        >>> issubclass(DimensionMismatchError, RumpyError)
+        True
+    """
+
+
+class InvalidInputError(RumpyError):
+    """An argument is outside the matrices or options rumpy accepts.
+
+    Ragged rows, booleans, non-numeric values, empty matrices, a negative
+    ``leaf_size``, and an ``out`` array of the wrong shape or dtype raise
+    this error.
+
+    Examples:
+        >>> from rumpy import InvalidInputError, RumpyError
+        >>> issubclass(InvalidInputError, RumpyError)
+        True
+    """
+
+
+class CoreError(RumpyError):
+    """An unexpected failure from the Rust extension.
+
+    The message is the extension's own message. Callers attach the original
+    exception with ``raise CoreError(str(exc)) from exc``.
+
+    Examples:
+        >>> from rumpy import CoreError, RumpyError
+        >>> issubclass(CoreError, RumpyError)
+        True
+    """

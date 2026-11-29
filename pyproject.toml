@@ -1,0 +1,37 @@
+[build-system]
+requires = ["maturin>=1.7,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "rumpy"
+version = "0.1.0"
+description = "Strassen matrix multiplication"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.26"]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[tool.maturin]
+# Mixed layout: python/rumpy is bundled next to the compiled extension.
+# The workspace root is a virtual manifest, so the crate is rumpy-core.
+# Its #[pymodule] is rumpy_core. extension-module builds a cdylib that does
+# not link libpython; the interpreter provides those symbols at import time.
+manifest-path = "rumpy-core/Cargo.toml"
+python-source = "python"
+module-name = "rumpy.rumpy_core"
+features = ["extension-module"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["python"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 88
+src = ["python", "tests"]
+
+[tool.ruff.lint]
+# The public Matrix alias is spelled with typing.Union.
+ignore = ["UP007"]
