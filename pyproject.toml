@@ -5,7 +5,7 @@ build-backend = "maturin"
 [project]
 # Distribution name and import name are both `nrumpy`.
 name = "nrumpy"
-version = "0.2.0"
+version = "0.2.1"
 description = "Strassen matrix multiplication, matrix powers, trace, and Frobenius norm for NumPy arrays and nested lists"
 readme = "README.md"
 license = "MIT OR Apache-2.0"

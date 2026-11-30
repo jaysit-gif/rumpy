@@ -24,7 +24,7 @@ from nrumpy import (
 
 
 def test_version_matches_project():
-    assert nrumpy.__version__ == "0.2.0"
+    assert nrumpy.__version__ == "0.2.1"
 
 
 def test_error_classes_are_exported():
@@ -65,7 +65,7 @@ def test_package_imports_when_extension_is_missing(monkeypatch):
         return real_import(name, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", block_extension)
-    assert nrumpy.__version__ == "0.2.0"
+    assert nrumpy.__version__ == "0.2.1"
     assert RumpyError.__name__ == "RumpyError"
 
 
