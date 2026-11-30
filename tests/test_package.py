@@ -16,6 +16,10 @@ from nrumpy import (
     RumpyError,
     matmul,
     matmul_into,
+    matpow,
+    matpow_into,
+    norm,
+    trace,
 )
 
 
@@ -30,9 +34,16 @@ def test_error_classes_are_exported():
     assert nrumpy.CoreError is CoreError
     assert nrumpy.matmul is matmul
     assert nrumpy.matmul_into is matmul_into
+    assert nrumpy.matpow is matpow
+    assert nrumpy.matpow_into is matpow_into
+    assert nrumpy.trace is trace
+    assert nrumpy.norm is norm
     assert nrumpy.Matrix == Matrix
     assert Matrix == Union[np.ndarray, list[list[float]]]
     assert "matmul" in nrumpy.__all__
+    assert "matpow" in nrumpy.__all__
+    assert "trace" in nrumpy.__all__
+    assert "norm" in nrumpy.__all__
     assert "Matrix" in nrumpy.__all__
 
 
@@ -47,7 +58,9 @@ def test_package_imports_when_extension_is_missing(monkeypatch):
     real_import = builtins.__import__
 
     def block_extension(name, *args, **kwargs):
-        if name in {"rumpy_core", "nrumpy.rumpy_core"} or name.startswith("rumpy_core."):
+        if name in {"rumpy_core", "nrumpy.rumpy_core"} or name.startswith(
+            "rumpy_core."
+        ):
             raise ImportError("blocked for test")
         return real_import(name, *args, **kwargs)
 
@@ -60,7 +73,9 @@ def test_matmul_names_the_build_command_when_extension_is_missing(monkeypatch):
     real_import = builtins.__import__
 
     def block_extension(name, *args, **kwargs):
-        if name in {"rumpy_core", "nrumpy.rumpy_core"} or name.startswith("rumpy_core."):
+        if name in {"rumpy_core", "nrumpy.rumpy_core"} or name.startswith(
+            "rumpy_core."
+        ):
             raise ImportError("blocked for test")
         return real_import(name, *args, **kwargs)
 

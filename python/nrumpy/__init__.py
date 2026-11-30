@@ -1,6 +1,8 @@
 """Strassen matrix multiplication.
 
 ``matmul`` multiplies matrices through the ``rumpy_core`` extension.
+``matpow`` raises a square matrix to a non-negative integer power.
+``trace`` sums the main diagonal, and ``norm`` is the Frobenius norm.
 Importing this package does not import that extension.
 
 ``Matrix`` is a 2-D NumPy array or a nested list of floats. A NumPy left
@@ -18,7 +20,7 @@ from typing import TypeAlias, Union
 
 import numpy as np
 
-from nrumpy.core import matmul, matmul_into
+from nrumpy.core import matmul, matmul_into, matpow, matpow_into, norm, trace
 from nrumpy.errors import (
     CoreError,
     DimensionMismatchError,
@@ -38,6 +40,10 @@ __all__ = [
     "__version__",
     "matmul",
     "matmul_into",
+    "matpow",
+    "matpow_into",
+    "norm",
+    "trace",
 ]
 
 __version__ = "0.2.0"

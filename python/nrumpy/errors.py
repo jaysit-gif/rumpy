@@ -15,7 +15,8 @@ class DimensionMismatchError(RumpyError):
     """The inner dimensions of the two operands disagree.
 
     ``matmul`` raises this when ``a`` has shape ``(m, k)`` and ``b`` has a
-    row count other than ``k``. A typical message is
+    row count other than ``k``. ``matpow`` raises this when its matrix is
+    not square. A typical product message is
     ``shapes (2,3) and (4,5) not aligned: 3 (dim 1) != 4 (dim 0)``.
 
     Examples:
@@ -29,9 +30,9 @@ class InvalidInputError(RumpyError):
     """An argument is outside the matrices or options rumpy accepts.
 
     Ragged rows, booleans, non-numeric values, empty matrices, a negative
-    ``leaf_size``, and an ``out`` value that is not a NumPy array raise this
-    error. A NumPy ``out`` with the wrong shape, dtype, or layout raises
-    ``ValueError``.
+    ``leaf_size`` or exponent, and an ``out`` value that is not a NumPy
+    array raise this error. A NumPy ``out`` with the wrong shape, dtype, or
+    layout raises ``ValueError``.
 
     Examples:
         >>> from nrumpy import InvalidInputError, RumpyError

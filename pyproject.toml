@@ -6,8 +6,10 @@ build-backend = "maturin"
 # Distribution name and import name are both `nrumpy`.
 name = "nrumpy"
 version = "0.2.0"
-description = "Strassen matrix multiplication for NumPy arrays and nested lists"
+description = "Strassen matrix multiplication, matrix powers, trace, and Frobenius norm for NumPy arrays and nested lists"
 readme = "README.md"
+license = "MIT OR Apache-2.0"
+license-files = ["LICENSE-MIT", "LICENSE-APACHE"]
 requires-python = ">=3.10"
 authors = [
   { name = "Jayadithya Dhurwey", email = "jayadithya.dhurwey@gmail.com" },

@@ -8,21 +8,27 @@
 //! least four columns wide, and [`scalar_matmul`] otherwise.
 //! [`matmul_parallel`] is the same product; it forks the seven quadrant
 //! multiplies with rayon while the side is at least [`PARALLEL_CUTOFF`].
+//! [`matpow`] raises a square matrix to a non-negative integer power by
+//! exponentiation by squaring. [`matpow_parallel`] uses the parallel product.
+//! [`trace`] sums the main diagonal. [`norm`] is the Frobenius norm.
 //!
 //! `cargo test` builds the `rlib` with the default features, so PyO3 is not
 //! compiled and Python is not required. The `extension-module` feature turns
-//! on PyO3's `extension-module` and exports `rumpy_core.matmul` for maturin.
+//! on PyO3's `extension-module` and exports `rumpy_core.matmul`,
+//! `rumpy_core.matpow`, `rumpy_core.trace`, and `rumpy_core.norm` for maturin.
 
 #![warn(missing_docs)]
 
 mod error;
 mod matrix;
 pub mod naive;
+mod pow;
 pub mod strassen;
 
 pub use error::Error;
-pub use matrix::Matrix;
+pub use matrix::{norm, trace, Matrix};
 pub use naive::{blocked_matmul, naive_matmul, scalar_matmul, simd_matmul};
+pub use pow::{matpow, matpow_parallel};
 pub use strassen::{strassen_matmul, strassen_matmul_parallel, PARALLEL_CUTOFF};
 
 /// Product `a * b` by Strassen's algorithm.
@@ -142,6 +148,14 @@ enum NestedMatrixError {
         /// Requested column count.
         cols: usize,
     },
+    /// An integer power was requested for a matrix that is not square.
+    #[error("matrix is not square: {rows}×{cols}")]
+    NotSquare {
+        /// Row count of the matrix.
+        rows: usize,
+        /// Column count of the matrix.
+        cols: usize,
+    },
     /// A kernel error other than shape or overflow.
     #[error("{0}")]
     Other(String),
@@ -163,6 +177,7 @@ impl From<Error> for NestedMatrixError {
                 other_cols,
             },
             Error::DimensionOverflow { rows, cols } => Self::Overflow { rows, cols },
+            Error::NotSquare { rows, cols } => Self::NotSquare { rows, cols },
             other => Self::Other(other.to_string()),
         }
     }
@@ -220,6 +235,29 @@ fn multiply_rows(
     Ok(rows_from_matrix(&product))
 }
 
+#[cfg(any(test, feature = "extension-module"))]
+fn power_rows(
+    a: Vec<Vec<f64>>,
+    exponent: u64,
+    leaf_size: usize,
+) -> Result<Vec<Vec<f64>>, NestedMatrixError> {
+    let a = matrix_from_rows("a", a)?;
+    let powered = matpow(&a, exponent, leaf_size)?;
+    Ok(rows_from_matrix(&powered))
+}
+
+#[cfg(any(test, feature = "extension-module"))]
+fn trace_rows(a: Vec<Vec<f64>>) -> Result<f64, NestedMatrixError> {
+    let matrix = matrix_from_rows("a", a)?;
+    Ok(trace(&matrix))
+}
+
+#[cfg(any(test, feature = "extension-module"))]
+fn norm_rows(a: Vec<Vec<f64>>) -> Result<f64, NestedMatrixError> {
+    let matrix = matrix_from_rows("a", a)?;
+    Ok(norm(&matrix))
+}
+
 #[cfg(feature = "extension-module")]
 use pyo3::exceptions::{PyTypeError, PyValueError};
 #[cfg(feature = "extension-module")]
@@ -232,6 +270,7 @@ fn nested_to_py(err: NestedMatrixError) -> PyErr {
         NestedMatrixError::Jagged { .. } => PyTypeError::new_err(message),
         NestedMatrixError::Incompatible { .. }
         | NestedMatrixError::Overflow { .. }
+        | NestedMatrixError::NotSquare { .. }
         | NestedMatrixError::Other(_) => PyValueError::new_err(message),
     }
 }
@@ -262,14 +301,61 @@ fn py_matmul(
         .map_err(nested_to_py)
 }
 
+/// Non-negative integer power of a square matrix given as a list of rows.
+///
+/// `n == 0` returns the identity. `n == 1` returns a copy of `a`. Larger
+/// exponents use exponentiation by squaring. `leaf_size` defaults to 64.
+/// Pass `0` to use the plain triple loop for every product.
+///
+/// A jagged matrix raises `TypeError`. A matrix that is not square, and a
+/// power that does not fit in memory, raise `ValueError`.
+///
+/// The conversion and the products run without the GIL.
+#[cfg(feature = "extension-module")]
+#[pyfunction(name = "matpow", signature = (a, n, leaf_size = 64))]
+fn py_matpow(
+    py: Python<'_>,
+    a: Vec<Vec<f64>>,
+    n: u64,
+    leaf_size: usize,
+) -> PyResult<Vec<Vec<f64>>> {
+    py.detach(move || power_rows(a, n, leaf_size))
+        .map_err(nested_to_py)
+}
+
+/// Sum of the main diagonal of a matrix given as a list of rows.
+///
+/// Rectangular matrices use the overlapping diagonal. A jagged matrix raises
+/// `TypeError`. The conversion and the sum run without the GIL.
+#[cfg(feature = "extension-module")]
+#[pyfunction(name = "trace")]
+fn py_trace(py: Python<'_>, a: Vec<Vec<f64>>) -> PyResult<f64> {
+    py.detach(move || trace_rows(a)).map_err(nested_to_py)
+}
+
+/// Frobenius norm of a matrix given as a list of rows.
+///
+/// A jagged matrix raises `TypeError`. The conversion and the norm run
+/// without the GIL.
+#[cfg(feature = "extension-module")]
+#[pyfunction(name = "norm")]
+fn py_norm(py: Python<'_>, a: Vec<Vec<f64>>) -> PyResult<f64> {
+    py.detach(move || norm_rows(a)).map_err(nested_to_py)
+}
+
 /// Strassen matrix product for Python.
 ///
 /// `matmul(a, b, leaf_size=64)` multiplies lists of rows and releases the
-/// GIL around the Rust kernel.
+/// GIL around the Rust kernel. `matpow(a, n, leaf_size=64)` raises a square
+/// matrix to a non-negative integer power. `trace` sums the main diagonal.
+/// `norm` is the Frobenius norm.
 #[cfg(feature = "extension-module")]
 #[pymodule]
 fn rumpy_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_matmul, m)?)?;
+    m.add_function(wrap_pyfunction!(py_matpow, m)?)?;
+    m.add_function(wrap_pyfunction!(py_trace, m)?)?;
+    m.add_function(wrap_pyfunction!(py_norm, m)?)?;
     Ok(())
 }
 
@@ -307,6 +393,28 @@ mod nested_row_tests {
         ];
         assert_eq!(multiply_rows(a.clone(), b.clone(), 64).unwrap(), expected);
         assert_eq!(multiply_rows(a, b, 1).unwrap(), expected);
+    }
+
+    #[test]
+    fn fibonacci_power_matches_the_closed_entries() {
+        let a = vec![vec![1.0, 1.0], vec![1.0, 0.0]];
+        let fifth = power_rows(a, 5, 64).unwrap();
+        assert_eq!(fifth, vec![vec![8.0, 5.0], vec![5.0, 3.0]]);
+    }
+
+    #[test]
+    fn a_wide_matrix_cannot_be_raised() {
+        let err = power_rows(vec![vec![1.0, 2.0, 3.0], vec![4.0, 5.0, 6.0]], 2, 64).unwrap_err();
+        assert_eq!(err, NestedMatrixError::NotSquare { rows: 2, cols: 3 });
+    }
+
+    #[test]
+    fn trace_and_norm_read_nested_rows() {
+        let wide = vec![vec![1.0, 2.0, 3.0], vec![4.0, 5.0, 6.0]];
+        assert_eq!(trace_rows(wide).unwrap(), 6.0);
+        let triple = vec![vec![3.0, -4.0]];
+        assert_eq!(trace_rows(triple.clone()).unwrap(), 3.0);
+        assert_eq!(norm_rows(triple).unwrap(), 5.0);
     }
 
     #[test]

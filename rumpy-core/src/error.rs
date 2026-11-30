@@ -1,4 +1,4 @@
-//! Failures from matrix construction and multiplication.
+//! Failures from matrix construction, multiplication, and integer powers.
 
 use thiserror::Error;
 
@@ -49,6 +49,18 @@ pub enum Error {
     InvalidBlockSize {
         /// The rejected block edge.
         block_size: usize,
+    },
+
+    /// An integer power was requested for a matrix that is not square.
+    ///
+    /// [`crate::matpow`] requires equal dimensions for every exponent,
+    /// including zero.
+    #[error("matrix is not square: {rows}×{cols}")]
+    NotSquare {
+        /// Row count of the matrix.
+        rows: usize,
+        /// Column count of the matrix.
+        cols: usize,
     },
 
     /// Strassen was asked to split a square whose side is odd.

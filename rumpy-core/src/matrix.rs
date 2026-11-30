@@ -269,6 +269,76 @@ impl Matrix {
     }
 }
 
+/// Sum of the main diagonal.
+///
+/// For an `m×n` matrix the sum is `a[i, i]` for `i` in `0..min(m, n)`. A
+/// matrix with a zero side has trace `0.0`.
+///
+/// # Examples
+///
+/// ```
+/// use rumpy_core::{trace, Matrix};
+///
+/// let matrix = Matrix::from_vec(2, 3, vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0])?;
+/// assert_eq!(trace(&matrix), 6.0);
+/// # Ok::<(), rumpy_core::Error>(())
+/// ```
+pub fn trace(matrix: &Matrix) -> f64 {
+    let diagonal = matrix.rows.min(matrix.cols);
+    let mut sum = 0.0;
+    for index in 0..diagonal {
+        sum += matrix.data[index * matrix.cols + index];
+    }
+    sum
+}
+
+/// Frobenius norm, the square root of the sum of squares of every entry.
+///
+/// Entries are accumulated with a scaled sum of squares, so a matrix whose
+/// entries are large stays finite when the mathematical norm is finite. An
+/// empty matrix has norm `0.0`. A `NaN` entry makes the norm `NaN`. An
+/// infinite entry makes the norm infinite when no entry is `NaN`.
+///
+/// # Examples
+///
+/// ```
+/// use rumpy_core::{norm, Matrix};
+///
+/// let matrix = Matrix::from_vec(1, 2, vec![3.0, 4.0])?;
+/// assert_eq!(norm(&matrix), 5.0);
+/// # Ok::<(), rumpy_core::Error>(())
+/// ```
+pub fn norm(matrix: &Matrix) -> f64 {
+    let mut scale = 0.0;
+    let mut sum_squares = 0.0;
+    let mut seen_infinity = false;
+    for &value in &matrix.data {
+        if value.is_nan() {
+            return f64::NAN;
+        }
+        if value == 0.0 {
+            continue;
+        }
+        let magnitude = value.abs();
+        if magnitude.is_infinite() {
+            seen_infinity = true;
+            continue;
+        }
+        if scale < magnitude {
+            let ratio = scale / magnitude;
+            sum_squares = 1.0 + sum_squares * ratio * ratio;
+            scale = magnitude;
+        } else {
+            let ratio = magnitude / scale;
+            sum_squares += ratio * ratio;
+        }
+    }
+    if seen_infinity {
+        return f64::INFINITY;
+    }
+    scale * sum_squares.sqrt()
+}
+
 impl fmt::Display for Matrix {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         writeln!(f, "{}×{}", self.rows, self.cols)?;
@@ -377,5 +447,44 @@ mod tests {
         assert_eq!(a22.get(0, 0), 4.0);
         let restored = Matrix::combine_quadrants(&a11, &a12, &a21, &a22).unwrap();
         assert_eq!(restored, square);
+    }
+
+    #[test]
+    fn trace_sums_the_overlapping_diagonal() {
+        let square = Matrix::from_vec(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
+        assert_eq!(trace(&square), 5.0);
+
+        let wide = Matrix::from_vec(2, 3, vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0]).unwrap();
+        assert_eq!(trace(&wide), 6.0);
+        assert_eq!(trace(&wide.transpose()), 6.0);
+
+        assert_eq!(trace(&Matrix::zeros(0, 4)), 0.0);
+        assert_eq!(trace(&Matrix::zeros(3, 0)), 0.0);
+
+        let off_diagonal_nan = Matrix::from_vec(2, 2, vec![1.0, f64::NAN, 4.0, 2.0]).unwrap();
+        assert_eq!(trace(&off_diagonal_nan), 3.0);
+        let diagonal_nan = Matrix::from_vec(2, 2, vec![f64::NAN, 0.0, 0.0, 1.0]).unwrap();
+        assert!(trace(&diagonal_nan).is_nan());
+    }
+
+    #[test]
+    fn frobenius_norm_matches_the_square_root_of_the_sum_of_squares() {
+        let triple = Matrix::from_vec(1, 2, vec![3.0, -4.0]).unwrap();
+        assert_eq!(norm(&triple), 5.0);
+        assert_eq!(norm(&Matrix::zeros(0, 0)), 0.0);
+        assert_eq!(norm(&Matrix::zeros(2, 3)), 0.0);
+
+        let identity = Matrix::from_vec(2, 2, vec![1.0, 0.0, 0.0, 1.0]).unwrap();
+        assert_eq!(norm(&identity), 2.0_f64.sqrt());
+
+        let huge = Matrix::from_vec(1, 2, vec![1e200, 1e200]).unwrap();
+        assert_eq!(norm(&huge), 1e200 * 2.0_f64.sqrt());
+
+        assert!(norm(&Matrix::from_vec(1, 1, vec![f64::NAN]).unwrap()).is_nan());
+        assert_eq!(
+            norm(&Matrix::from_vec(1, 2, vec![1.0, f64::INFINITY]).unwrap()),
+            f64::INFINITY
+        );
+        assert!(norm(&Matrix::from_vec(1, 2, vec![f64::INFINITY, f64::NAN]).unwrap()).is_nan());
     }
 }

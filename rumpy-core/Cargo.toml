@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2021"
 rust-version = "1.85"
 description = "Row-major f64 matrices for rumpy"
+license = "MIT OR Apache-2.0"
 keywords = ["matrix", "linear-algebra"]
 categories = ["mathematics", "science"]
 
