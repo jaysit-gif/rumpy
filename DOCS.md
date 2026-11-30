@@ -1,11 +1,11 @@
 # rumpy
 
-`rumpy` multiplies matrices with Strassen's algorithm. The heavy product runs in the Rust crate `rumpy-core` and is exposed to Python as `rumpy.matmul`. Values are `f64`. Storage in the core is row-major.
+`nrumpy` multiplies matrices with Strassen's algorithm. The heavy product runs in the Rust crate `rumpy-core` and is exposed to Python as `nrumpy.matmul`. Values are `f64`. Storage in the core is row-major.
 
 ```python
-from rumpy import matmul
+import nrumpy
 
-matmul([[1, 2], [3, 4]], [[5, 6], [7, 8]])
+nrumpy.matmul([[1, 2], [3, 4]], [[5, 6], [7, 8]])
 # [[19.0, 22.0], [43.0, 50.0]]
 ```
 
@@ -24,12 +24,12 @@ maturin develop --release
 
 # wheel, then install
 maturin build --release
-pip install target/wheels/rumpy-*.whl
+pip install target/wheels/nrumpy-*.whl
 ```
 
 `pyproject.toml` already selects the `extension-module` feature, so those commands build a cdylib that does not link `libpython`. `make dev` is `maturin develop --release`.
 
-`import rumpy` succeeds before that extension exists. Calling `matmul` requires it. The installed module name is `rumpy.rumpy_core`.
+`import nrumpy` succeeds before that extension exists. Calling `nrumpy.matmul` requires it. The installed module name is `nrumpy.rumpy_core`.
 
 ## Quick start
 
@@ -37,24 +37,24 @@ pip install target/wheels/rumpy-*.whl
 
 ```python
 import numpy as np
-from rumpy import matmul, matmul_into
+import nrumpy
 
-lists = matmul([[1, 2], [3, 4]], [[5, 6], [7, 8]])
+lists = nrumpy.matmul([[1, 2], [3, 4]], [[5, 6], [7, 8]])
 # [[19.0, 22.0], [43.0, 50.0]]
 
 a = np.array([[1, 2], [3, 4]])
 b = np.array([[5, 6], [7, 8]], dtype=np.int64)
-arrays = matmul(a, b)
+arrays = nrumpy.matmul(a, b)
 # float64 ndarray [[19.0, 22.0], [43.0, 50.0]]
 
 buffer = np.zeros((2, 2))
-matmul_into(a, b, buffer)  # writes buffer and returns it
+nrumpy.matmul_into(a, b, buffer)  # writes buffer and returns it
 ```
 
 `leaf_size` is keyword-only and defaults to 64. `0` selects the plain triple loop.
 
 ```python
-matmul(a, b, leaf_size=0)
+nrumpy.matmul(a, b, leaf_size=0)
 ```
 
 ## `matmul`
@@ -85,8 +85,8 @@ When `out` is given, the product is copied into that array with `numpy.copyto` a
 
 ```python
 out = np.zeros((2, 2))
-assert matmul(a, b, out=out) is out
-assert matmul_into(a, b, out) is out
+assert nrumpy.matmul(a, b, out=out) is out
+assert nrumpy.matmul_into(a, b, out) is out
 ```
 
 The Rust product runs without the GIL. The Python wrapper checks shapes and converts values before that call, and converts the nested-list result afterward.
@@ -130,11 +130,11 @@ shapes (2,3) and (4,5) not aligned: 3 (dim 1) != 4 (dim 0)
 ```
 
 ```python
-from rumpy import DimensionMismatchError, matmul
+import nrumpy
 
 try:
-    matmul([[1, 2, 3], [4, 5, 6]], [[1, 2, 3, 4, 5]] * 4)
-except DimensionMismatchError as exc:
+    nrumpy.matmul([[1, 2, 3], [4, 5, 6]], [[1, 2, 3, 4, 5]] * 4)
+except nrumpy.DimensionMismatchError as exc:
     print(exc)
 ```
 
@@ -184,7 +184,7 @@ let p = matmul_parallel(&a, &b, 64)?;
 
 On a zero side, `next_power_of_two(0)` is `1`, so the Rust functions skip padding and use the triple loop on the original shapes. The Python wrapper rejects empty matrices before that path.
 
-`cargo test` builds the library without Python. The `extension-module` feature turns on PyO3 and exports `rumpy.rumpy_core.matmul`.
+`cargo test` builds the library without Python. The `extension-module` feature turns on PyO3 and exports `nrumpy.rumpy_core.matmul`.
 
 ## Development
 
@@ -197,4 +197,4 @@ make fmt    # cargo fmt and ruff format
 make lint   # cargo clippy and ruff check
 ```
 
-`pytest -q` runs the tests under `tests/`. Docstring examples are collected with `pytest --doctest-modules python/rumpy`.
+`pytest -q` runs the tests under `tests/`. Docstring examples are collected with `pytest --doctest-modules python/nrumpy`.

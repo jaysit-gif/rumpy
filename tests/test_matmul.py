@@ -6,7 +6,7 @@ import types
 import numpy as np
 import pytest
 
-from rumpy import (
+from nrumpy import (
     CoreError,
     DimensionMismatchError,
     InvalidInputError,
@@ -156,7 +156,7 @@ def test_rust_value_error_maps_to_domain_errors(monkeypatch):
         raise ValueError(pending.pop(0))
 
     fake.matmul = fake_matmul
-    monkeypatch.setitem(sys.modules, "rumpy.rumpy_core", fake)
+    monkeypatch.setitem(sys.modules, "nrumpy.rumpy_core", fake)
     monkeypatch.setitem(sys.modules, "rumpy_core", fake)
 
     pending.append("dimension mismatch: 1×1 is not compatible with 1×1")
@@ -178,7 +178,7 @@ def test_unexpected_core_failure_is_wrapped(monkeypatch):
         raise RuntimeError("kernel blew up")
 
     fake.matmul = explode
-    monkeypatch.setitem(sys.modules, "rumpy.rumpy_core", fake)
+    monkeypatch.setitem(sys.modules, "nrumpy.rumpy_core", fake)
     monkeypatch.setitem(sys.modules, "rumpy_core", fake)
     with pytest.raises(CoreError, match="kernel blew up") as caught:
         matmul([[2.0]], [[3.0]])

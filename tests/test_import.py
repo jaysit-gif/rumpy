@@ -1,22 +1,22 @@
 """Import surface of the rumpy package."""
 
 
-def test_import_rumpy():
-    import rumpy
+def test_import_nrumpy():
+    import nrumpy
 
-    assert rumpy.__name__ == "rumpy"
+    assert nrumpy.__name__ == "nrumpy"
 
 
 def test_matmul_exists():
-    import rumpy
+    import nrumpy
 
-    assert hasattr(rumpy, "matmul")
-    assert callable(rumpy.matmul)
+    assert hasattr(nrumpy, "matmul")
+    assert callable(nrumpy.matmul)
 
 
 def test_version_exists():
-    import rumpy
+    import nrumpy
 
-    assert hasattr(rumpy, "__version__")
-    assert isinstance(rumpy.__version__, str)
-    assert rumpy.__version__
+    assert hasattr(nrumpy, "__version__")
+    assert isinstance(nrumpy.__version__, str)
+    assert nrumpy.__version__

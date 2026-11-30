@@ -2,10 +2,10 @@
 
 
 class RumpyError(Exception):
-    """Base class for errors raised by rumpy.
+    """Base class for errors raised by nrumpy.
 
     Examples:
-        >>> from rumpy import RumpyError
+        >>> from nrumpy import RumpyError
         >>> issubclass(RumpyError, Exception)
         True
     """
@@ -19,7 +19,7 @@ class DimensionMismatchError(RumpyError):
     ``shapes (2,3) and (4,5) not aligned: 3 (dim 1) != 4 (dim 0)``.
 
     Examples:
-        >>> from rumpy import DimensionMismatchError, RumpyError
+        >>> from nrumpy import DimensionMismatchError, RumpyError
         >>> issubclass(DimensionMismatchError, RumpyError)
         True
     """
@@ -34,7 +34,7 @@ class InvalidInputError(RumpyError):
     ``ValueError``.
 
     Examples:
-        >>> from rumpy import InvalidInputError, RumpyError
+        >>> from nrumpy import InvalidInputError, RumpyError
         >>> issubclass(InvalidInputError, RumpyError)
         True
     """
@@ -47,7 +47,7 @@ class CoreError(RumpyError):
     exception with ``raise CoreError(str(exc)) from exc``.
 
     Examples:
-        >>> from rumpy import CoreError, RumpyError
+        >>> from nrumpy import CoreError, RumpyError
         >>> issubclass(CoreError, RumpyError)
         True
     """

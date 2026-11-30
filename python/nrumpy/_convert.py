@@ -10,7 +10,7 @@ from typing import TypeGuard
 
 import numpy as np
 
-from rumpy.errors import InvalidInputError
+from nrumpy.errors import InvalidInputError
 
 # ``tolist()`` should yield a list, tuple, or ndarray. A small cap stops a
 # converter that returns another converter from recursing forever.
@@ -35,7 +35,7 @@ def to_2d_list(obj: object) -> list[list[float]]:
             contains a non-numeric element.
 
     Examples:
-        >>> from rumpy._convert import to_2d_list
+        >>> from nrumpy._convert import to_2d_list
         >>> to_2d_list(((1, 2), (3, 4)))
         [[1.0, 2.0], [3.0, 4.0]]
     """
@@ -53,7 +53,7 @@ def shape_of(rows: list[list[float]]) -> tuple[int, int]:
         ``(row count, column count)``. An empty list returns ``(0, 0)``.
 
     Examples:
-        >>> from rumpy._convert import shape_of
+        >>> from nrumpy._convert import shape_of
         >>> shape_of([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
         (2, 3)
     """
@@ -79,7 +79,7 @@ def from_2d_list(
 
     Examples:
         >>> import numpy as np
-        >>> from rumpy._convert import from_2d_list
+        >>> from nrumpy._convert import from_2d_list
         >>> rows = [[1.0, 2.0], [3.0, 4.0]]
         >>> from_2d_list(rows, like=np.zeros((2, 2))).shape
         (2, 2)

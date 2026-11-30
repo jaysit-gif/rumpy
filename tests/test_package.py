@@ -7,8 +7,8 @@ from typing import Union
 import numpy as np
 import pytest
 
-import rumpy
-from rumpy import (
+import nrumpy
+from nrumpy import (
     CoreError,
     DimensionMismatchError,
     InvalidInputError,
@@ -20,20 +20,20 @@ from rumpy import (
 
 
 def test_version_matches_project():
-    assert rumpy.__version__ == "0.1.0"
+    assert nrumpy.__version__ == "0.2.0"
 
 
 def test_error_classes_are_exported():
-    assert rumpy.RumpyError is RumpyError
-    assert rumpy.DimensionMismatchError is DimensionMismatchError
-    assert rumpy.InvalidInputError is InvalidInputError
-    assert rumpy.CoreError is CoreError
-    assert rumpy.matmul is matmul
-    assert rumpy.matmul_into is matmul_into
-    assert rumpy.Matrix == Matrix
+    assert nrumpy.RumpyError is RumpyError
+    assert nrumpy.DimensionMismatchError is DimensionMismatchError
+    assert nrumpy.InvalidInputError is InvalidInputError
+    assert nrumpy.CoreError is CoreError
+    assert nrumpy.matmul is matmul
+    assert nrumpy.matmul_into is matmul_into
+    assert nrumpy.Matrix == Matrix
     assert Matrix == Union[np.ndarray, list[list[float]]]
-    assert "matmul" in rumpy.__all__
-    assert "Matrix" in rumpy.__all__
+    assert "matmul" in nrumpy.__all__
+    assert "Matrix" in nrumpy.__all__
 
 
 def test_errors_subclass_rumpy_error():
@@ -47,12 +47,12 @@ def test_package_imports_when_extension_is_missing(monkeypatch):
     real_import = builtins.__import__
 
     def block_extension(name, *args, **kwargs):
-        if name in {"rumpy_core", "rumpy.rumpy_core"} or name.startswith("rumpy_core."):
+        if name in {"rumpy_core", "nrumpy.rumpy_core"} or name.startswith("rumpy_core."):
             raise ImportError("blocked for test")
         return real_import(name, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", block_extension)
-    assert rumpy.__version__ == "0.1.0"
+    assert nrumpy.__version__ == "0.2.0"
     assert RumpyError.__name__ == "RumpyError"
 
 
@@ -60,13 +60,13 @@ def test_matmul_names_the_build_command_when_extension_is_missing(monkeypatch):
     real_import = builtins.__import__
 
     def block_extension(name, *args, **kwargs):
-        if name in {"rumpy_core", "rumpy.rumpy_core"} or name.startswith("rumpy_core."):
+        if name in {"rumpy_core", "nrumpy.rumpy_core"} or name.startswith("rumpy_core."):
             raise ImportError("blocked for test")
         return real_import(name, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", block_extension)
     # None in sys.modules makes the import system report the module as missing.
-    monkeypatch.setitem(sys.modules, "rumpy.rumpy_core", None)
+    monkeypatch.setitem(sys.modules, "nrumpy.rumpy_core", None)
     monkeypatch.setitem(sys.modules, "rumpy_core", None)
     with pytest.raises(ImportError, match="maturin develop"):
-        rumpy.matmul([[1.0]], [[1.0]])
+        nrumpy.matmul([[1.0]], [[1.0]])

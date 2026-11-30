@@ -1,7 +1,7 @@
 """User-facing matrix product.
 
 ``matmul`` checks shapes in Python, then calls ``rumpy_core.matmul``.
-The extension import is inside the call, so ``import rumpy`` succeeds before
+The extension import is inside the call, so ``import nrumpy`` succeeds before
 the extension is built.
 """
 
@@ -11,8 +11,8 @@ import sys
 
 import numpy as np
 
-from rumpy._convert import from_2d_list, shape_of, to_2d_list
-from rumpy.errors import CoreError, DimensionMismatchError, InvalidInputError
+from nrumpy._convert import from_2d_list, shape_of, to_2d_list
+from nrumpy.errors import CoreError, DimensionMismatchError, InvalidInputError
 
 __all__ = ["matmul", "matmul_into"]
 
@@ -55,7 +55,7 @@ def matmul(a, b, *, leaf_size: int = 64, out=None):
             failures.
 
     Examples:
-        >>> from rumpy import matmul
+        >>> from nrumpy import matmul
         >>> matmul([[1.0, 2.0], [3.0, 4.0]], [[5.0, 6.0], [7.0, 8.0]])
         [[19.0, 22.0], [43.0, 50.0]]
     """
@@ -100,7 +100,7 @@ def matmul_into(a, b, out, leaf_size: int = 64):
 
     Examples:
         >>> import numpy as np
-        >>> from rumpy import matmul_into
+        >>> from nrumpy import matmul_into
         >>> buffer = np.zeros((2, 2))
         >>> matmul_into(
         ...     [[1.0, 2.0], [3.0, 4.0]],
@@ -164,12 +164,12 @@ def _validate_out(out: object, shape: tuple[int, int]) -> None:
 def _load_extension():
     """Import the compiled extension.
 
-    Maturin places the mixed-project module at ``rumpy.rumpy_core``. A
+    Maturin places the mixed-project module at ``nrumpy.rumpy_core``. A
     top-level ``rumpy_core`` is the older layout. ``sys.modules`` is checked
     first so a test can substitute either name.
     """
     last_error: ImportError | None = None
-    for name in ("rumpy.rumpy_core", "rumpy_core"):
+    for name in ("nrumpy.rumpy_core", "rumpy_core"):
         cached = sys.modules.get(name)
         if cached is not None:
             return cached

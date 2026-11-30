@@ -3,8 +3,8 @@
 import numpy as np
 import pytest
 
-from rumpy._convert import from_2d_list, shape_of, to_2d_list
-from rumpy.errors import InvalidInputError
+from nrumpy._convert import from_2d_list, shape_of, to_2d_list
+from nrumpy.errors import InvalidInputError
 
 
 def _assert_floats(rows):

@@ -1,6 +1,6 @@
 """Skip extension tests when the compiled module has not been built.
 
-Maturin installs this mixed project as ``rumpy.rumpy_core``. A top-level
+Maturin installs this mixed project as ``nrumpy.rumpy_core``. A top-level
 ``rumpy_core`` is accepted as well.
 """
 
@@ -8,9 +8,9 @@ import importlib.util
 
 import pytest
 
-_EXTENSION_NAMES = ("rumpy.rumpy_core", "rumpy_core")
+_EXTENSION_NAMES = ("nrumpy.rumpy_core", "rumpy_core")
 _SKIP_REASON = (
-    "rumpy.rumpy_core is not built. From the repository root run "
+    "nrumpy.rumpy_core is not built. From the repository root run "
     "`maturin develop --release`."
 )
 

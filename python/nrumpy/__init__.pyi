@@ -14,7 +14,7 @@ list when the left operand is a list.
 __version__: str
 
 class RumpyError(Exception):
-    """Base class for errors raised by rumpy."""
+    """Base class for errors raised by nrumpy."""
 
 class DimensionMismatchError(RumpyError):
     """The inner dimensions of the two operands disagree."""
