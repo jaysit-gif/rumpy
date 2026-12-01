@@ -1,4 +1,4 @@
-# rumpy
+# nrumpy
 
 `nrumpy` multiplies matrices with Strassen's algorithm. The compute is the Rust crate `rumpy-core`, which stores row-major `f64` values. Install the package as `nrumpy` and import `nrumpy`.
 
