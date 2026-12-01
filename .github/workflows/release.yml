@@ -15,35 +15,23 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    env:
-      # Rust on macOS rejects the 10.9 deployment target cibuildwheel uses
-      # for CPython 3.9–3.11. 10.12 is the oldest target rustc accepts.
-      MACOSX_DEPLOYMENT_TARGET: "10.12"
+        os: [ubuntu-latest, windows-latest] # <-- Removed macos-latest
     steps:
       - uses: actions/checkout@v4
 
-      # macOS and Windows compile on the runner. Linux compiles inside the
+      # Windows compiles directly on the runner. Linux compiles inside the
       # manylinux image, which gets its own toolchain below.
       - uses: dtolnay/rust-toolchain@stable
 
-      # v2.21.0 copies the tree into the manylinux container with docker cp.
-      # Those files keep the runner uid, so pip wheel fails on Linux only.
-      # v2.21.1 copies with tar and the container can read the project.
       - name: Build wheels
         uses: pypa/cibuildwheel@v2.21.1
         env:
-          # 3.9 is included in the selector. requires-python is >=3.10, so
-          # cibuildwheel skips those builds. 3.13 in this action is 3.13.0rc2.
-          # i686 is the 32-bit manylinux wheel. Rust in that container does not
-          # produce it, so skip it and keep the 64-bit manylinux wheels.
           CIBW_BUILD: "cp310-* cp311-* cp312-* cp313-*"
           CIBW_SKIP: "*-musllinux_* *-manylinux_i686"
           CIBW_BEFORE_ALL_LINUX: >-
             curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |
             sh -s -- -y --profile minimal --default-toolchain stable
           CIBW_ENVIRONMENT_LINUX: PATH="$HOME/.cargo/bin:$PATH"
-          CIBW_ENVIRONMENT_MACOS: MACOSX_DEPLOYMENT_TARGET=10.12
 
       - uses: actions/setup-python@v5
         if: runner.os == 'Linux'
