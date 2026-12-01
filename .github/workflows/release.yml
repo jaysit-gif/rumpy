@@ -64,6 +64,7 @@ jobs:
   publish-to-pypi:
     name: Publish to PyPI
     needs: build-wheels
+    if: always()
     runs-on: ubuntu-latest
     environment:
       name: pypi
