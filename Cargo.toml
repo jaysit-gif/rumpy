@@ -2,6 +2,13 @@
 resolver = "2"
 members = ["rumpy-core"]
 
+# matrixmultiply 0.3.11 plus `dgemm_packing` / `dgemm_packed`. The crates.io
+# crate keeps those entry points private, so the fused path cannot skip its
+# second pack without this patch. `rumpy-core`'s `prepacked-gemm` feature
+# chooses whether to call them.
+[patch.crates-io]
+matrixmultiply = { path = "vendor/matrixmultiply" }
+
 # Numeric kernels benefit from cross-crate inlining once Python bindings
 # depend on this library. Dev builds keep the default profile.
 [profile.release]

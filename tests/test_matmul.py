@@ -77,7 +77,7 @@ def test_dimension_mismatch_message():
         [["a", "b"], ["c", "d"]],
         [[1, "2"], [3, 4]],
         [],
-        np.ones((2, 2, 2)),
+        np.ones((2, 2, 2, 2)),
         np.array([[True, False], [False, True]]),
     ],
 )
@@ -151,11 +151,11 @@ def test_rust_value_error_maps_to_domain_errors(monkeypatch):
     fake = types.ModuleType("rumpy_core")
     pending = []
 
-    def fake_matmul(a, b, leaf_size=64):
-        del a, b, leaf_size
+    def fake_matmul(a, b, force=None):
+        del a, b, force
         raise ValueError(pending.pop(0))
 
-    fake.matmul = fake_matmul
+    fake.matmul_default = fake_matmul
     monkeypatch.setitem(sys.modules, "nrumpy.rumpy_core", fake)
     monkeypatch.setitem(sys.modules, "rumpy_core", fake)
 
@@ -173,11 +173,11 @@ def test_rust_value_error_maps_to_domain_errors(monkeypatch):
 def test_unexpected_core_failure_is_wrapped(monkeypatch):
     fake = types.ModuleType("rumpy_core")
 
-    def explode(a, b, leaf_size=64):
-        del a, b, leaf_size
+    def explode(a, b, force=None):
+        del a, b, force
         raise RuntimeError("kernel blew up")
 
-    fake.matmul = explode
+    fake.matmul_default = explode
     monkeypatch.setitem(sys.modules, "nrumpy.rumpy_core", fake)
     monkeypatch.setitem(sys.modules, "rumpy_core", fake)
     with pytest.raises(CoreError, match="kernel blew up") as caught:

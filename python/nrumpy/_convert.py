@@ -6,7 +6,7 @@ numeric matrix.
 """
 
 from collections.abc import Sequence
-from typing import TypeGuard
+from typing import NamedTuple, TypeGuard
 
 import numpy as np
 
@@ -63,7 +63,9 @@ def shape_of(rows: list[list[float]]) -> tuple[int, int]:
 
 
 def from_2d_list(
-    data: list[list[float]], like: object = None
+    data: list[list[float]],
+    like: object = None,
+    dtype: np.dtype | None = None,
 ) -> list[list[float]] | np.ndarray:
     """Return ``data`` in the same kind of container as ``like``.
 
@@ -72,6 +74,9 @@ def from_2d_list(
         like: Container that selects the result type. A NumPy array selects
             ``numpy.asarray``. ``None``, a list, and a tuple select the
             nested list.
+        dtype: NumPy dtype used when ``like`` is an array. ``None`` keeps
+            ``numpy.asarray``'s default, which is ``float64`` for these
+            lists.
 
     Returns:
         ``numpy.asarray(data)`` when ``like`` is a NumPy array, otherwise
@@ -87,8 +92,63 @@ def from_2d_list(
         True
     """
     if isinstance(like, np.ndarray):
-        return np.asarray(data)
+        if dtype is None:
+            return np.asarray(data)
+        return np.asarray(data, dtype=dtype)
     return data
+
+
+class BatchView(NamedTuple):
+    """One matrix, or a batch of matrices, as nested Python floats.
+
+    ``batch`` is 1 for a single matrix. ``rows`` and ``cols`` are that
+    matrix's shape. Every matrix in ``matrices`` has that shape. An empty
+    NumPy batch keeps ``rows`` and ``cols`` and stores no matrices.
+    """
+
+    batch: int
+    rows: int
+    cols: int
+    matrices: list[list[list[float]]]
+
+
+def operand_rank(obj: object) -> int:
+    """Return the number of dimensions in ``obj``.
+
+    A NumPy array uses ``ndim``. A list of rows is 2. A list of matrices is
+    3. An empty list raises ``InvalidInputError``.
+
+    Args:
+        obj: A matrix, a batch of matrices, or an object with ``tolist()``.
+
+    Returns:
+        The rank. Callers accept 2 and 3 and reject the rest.
+
+    Raises:
+        InvalidInputError: ``obj`` is empty or cannot be read as a matrix.
+    """
+    return _operand_rank(obj, hops=0)
+
+
+def to_batch(obj: object) -> BatchView:
+    """Convert ``obj`` to a batch of rectangular matrices.
+
+    A 2-D matrix becomes a batch of length 1. A 3-D value is a batch. A
+    NumPy batch of length 0 keeps the matrix shape and returns no matrices.
+
+    Args:
+        obj: A 2-D or 3-D NumPy array, a nested list or tuple, or an object
+            whose ``tolist()`` returns one of those.
+
+    Returns:
+        The batch length, the shared matrix shape, and the converted
+        matrices.
+
+    Raises:
+        InvalidInputError: ``obj`` is not a numeric matrix or batch, a
+            matrix is empty, or the matrices in a batch differ in shape.
+    """
+    return _to_batch(obj, hops=0)
 
 
 def _to_2d_list(obj: object, hops: int) -> list[list[float]]:
@@ -98,25 +158,124 @@ def _to_2d_list(obj: object, hops: int) -> list[list[float]]:
     if _is_sequence(obj):
         return _sequence_to_rows(obj)
 
-    tolist = getattr(obj, "tolist", None)
-    if callable(tolist):
-        if hops >= _MAX_TOLIST_HOPS:
-            raise InvalidInputError(
-                f"tolist() on {type(obj).__name__} did not produce a 2-D matrix"
-            )
-        try:
-            converted = tolist()
-        except Exception as exc:
-            raise InvalidInputError(
-                f"could not convert {type(obj).__name__} with tolist()"
-            ) from exc
-        if converted is obj:
-            raise InvalidInputError(
-                f"tolist() on {type(obj).__name__} did not produce a 2-D matrix"
-            )
-        return _to_2d_list(converted, hops + 1)
+    return _to_2d_list(_via_tolist(obj, hops), hops + 1)
 
-    raise InvalidInputError(f"expected a 2-D matrix, got {type(obj).__name__}")
+
+def _operand_rank(obj: object, hops: int) -> int:
+    if isinstance(obj, np.ndarray):
+        return int(obj.ndim)
+    if _is_sequence(obj):
+        return _sequence_rank(obj)
+    return _operand_rank(_via_tolist(obj, hops), hops + 1)
+
+
+def _to_batch(obj: object, hops: int) -> BatchView:
+    if isinstance(obj, np.ndarray):
+        return _ndarray_to_batch(obj)
+    if _is_sequence(obj):
+        return _sequence_to_batch(obj)
+    return _to_batch(_via_tolist(obj, hops), hops + 1)
+
+
+def _via_tolist(obj: object, hops: int) -> object:
+    tolist = getattr(obj, "tolist", None)
+    if not callable(tolist):
+        raise InvalidInputError(f"expected a 2-D matrix, got {type(obj).__name__}")
+    if hops >= _MAX_TOLIST_HOPS:
+        raise InvalidInputError(
+            f"tolist() on {type(obj).__name__} did not produce a 2-D matrix"
+        )
+    try:
+        converted = tolist()
+    except Exception as exc:
+        raise InvalidInputError(
+            f"could not convert {type(obj).__name__} with tolist()"
+        ) from exc
+    if converted is obj:
+        raise InvalidInputError(
+            f"tolist() on {type(obj).__name__} did not produce a 2-D matrix"
+        )
+    return converted
+
+
+def _sequence_rank(obj: Sequence[object]) -> int:
+    if len(obj) == 0:
+        raise InvalidInputError("expected a non-empty matrix, got 0 rows")
+    first = obj[0]
+    if isinstance(first, np.ndarray):
+        # A list of matrices is a batch. A list of 1-D rows stays rank 2 so
+        # the 2-D converter reports it.
+        return int(first.ndim) + 1
+    if not _is_sequence(first):
+        return 1
+    if len(first) == 0:
+        # ``[[]]`` is a 2-D matrix with no columns.
+        return 2
+    return 1 + _sequence_rank(first)
+
+
+def _ndarray_to_batch(array: np.ndarray) -> BatchView:
+    if array.ndim == 2:
+        rows = _ndarray_to_rows(array)
+        height, width = shape_of(rows)
+        return BatchView(1, height, width, [rows])
+    if array.ndim != 3:
+        raise InvalidInputError(
+            "expected a 2-D matrix or a batch of matrices, "
+            f"got a {array.ndim}-D array of shape {array.shape}"
+        )
+    batch, height, width = (
+        int(array.shape[0]),
+        int(array.shape[1]),
+        int(array.shape[2]),
+    )
+    if array.dtype.kind == "b":
+        raise InvalidInputError(
+            f"boolean arrays are not numeric matrices (dtype {array.dtype})"
+        )
+    if array.dtype.kind == "O":
+        return _sequence_to_batch(array.tolist())
+    if array.dtype.kind not in {"i", "u", "f"}:
+        raise InvalidInputError(f"expected a numeric array, got dtype {array.dtype}")
+    if batch == 0:
+        return BatchView(0, height, width, [])
+    if height == 0 or width == 0:
+        raise InvalidInputError(
+            f"expected a non-empty matrix, got shape {height}×{width}"
+        )
+    converted = np.asarray(array, dtype=np.float64).tolist()
+    return BatchView(batch, height, width, converted)
+
+
+def _sequence_to_batch(obj: Sequence[object]) -> BatchView:
+    rank = _sequence_rank(obj)
+    if rank == 2:
+        rows = _sequence_to_rows(obj)
+        height, width = shape_of(rows)
+        return BatchView(1, height, width, [rows])
+    if rank != 3:
+        raise InvalidInputError(
+            f"expected a 2-D matrix or a batch of matrices, got a {rank}-D sequence"
+        )
+    matrices: list[list[list[float]]] = []
+    shape: tuple[int, int] | None = None
+    for index, item in enumerate(obj):
+        try:
+            rows = to_2d_list(item)
+        except InvalidInputError as exc:
+            raise InvalidInputError(f"batch item {index}: {exc}") from exc
+        item_shape = shape_of(rows)
+        if shape is None:
+            shape = item_shape
+        elif item_shape != shape:
+            raise InvalidInputError(
+                f"batch matrices must share a shape, but item {index} is "
+                f"{item_shape[0]}×{item_shape[1]}, expected {shape[0]}×{shape[1]}"
+            )
+        matrices.append(rows)
+    if shape is None:
+        raise InvalidInputError("expected a non-empty matrix, got 0 rows")
+    return BatchView(len(matrices), shape[0], shape[1], matrices)
 
 
 def _ndarray_to_rows(array: np.ndarray) -> list[list[float]]:

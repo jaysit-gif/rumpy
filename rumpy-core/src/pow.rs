@@ -5,6 +5,7 @@
 //! `leaf_size`, and the SIMD leaf match ordinary multiplication.
 //! [`matpow_parallel`] is the same recurrence with [`crate::matmul_parallel`].
 
+use crate::dispatch::{matmul_with_force, Force};
 use crate::error::Error;
 use crate::matrix::Matrix;
 use crate::{matmul, matmul_parallel};
@@ -50,7 +51,31 @@ pub fn matpow_parallel(a: &Matrix, exponent: u64, leaf_size: usize) -> Result<Ma
     power(a, exponent, leaf_size, true)
 }
 
+/// [`matpow`] using [`matmul_with_force`] for every product.
+///
+/// The side does not change, so [`Force::Auto`] picks one path for the whole
+/// power. An explicit `leaf_size` stays on [`matpow`].
+///
+/// # Errors
+///
+/// Same as [`matpow`].
+pub fn matpow_with_force(a: &Matrix, exponent: u64, mode: Force) -> Result<Matrix, Error> {
+    power_by(a, exponent, |left, right| {
+        matmul_with_force(left, right, mode)
+    })
+}
+
 fn power(a: &Matrix, exponent: u64, leaf_size: usize, parallel: bool) -> Result<Matrix, Error> {
+    let multiply: fn(&Matrix, &Matrix, usize) -> Result<Matrix, Error> =
+        if parallel { matmul_parallel } else { matmul };
+    power_by(a, exponent, |left, right| multiply(left, right, leaf_size))
+}
+
+fn power_by(
+    a: &Matrix,
+    exponent: u64,
+    mut multiply: impl FnMut(&Matrix, &Matrix) -> Result<Matrix, Error>,
+) -> Result<Matrix, Error> {
     let (rows, cols) = a.shape();
     if rows != cols {
         return Err(Error::NotSquare { rows, cols });
@@ -59,22 +84,21 @@ fn power(a: &Matrix, exponent: u64, leaf_size: usize, parallel: bool) -> Result<
         return Ok(identity(rows));
     }
 
-    let multiply = if parallel { matmul_parallel } else { matmul };
     // The highest set bit contributes one copy of `a`. Each lower bit squares
     // the running power and, when that bit is set, multiplies by `a` again.
     let highest_bit = u64::BITS - 1 - exponent.leading_zeros();
     let mut result = a.clone();
     for shift in (0..highest_bit).rev() {
-        result = multiply(&result, &result, leaf_size)?;
+        result = multiply(&result, &result)?;
         if (exponent >> shift) & 1 == 1 {
-            result = multiply(&result, a, leaf_size)?;
+            result = multiply(&result, a)?;
         }
     }
     Ok(result)
 }
 
 fn identity(side: usize) -> Matrix {
-    let mut matrix = Matrix::zeros(side, side);
+    let mut matrix = Matrix::<f64>::zeros(side, side);
     for index in 0..side {
         matrix.set(index, index, 1.0);
     }
@@ -123,7 +147,7 @@ mod tests {
 
     #[test]
     fn zero_by_zero_powers_stay_empty() {
-        let empty = Matrix::zeros(0, 0);
+        let empty = Matrix::<f64>::zeros(0, 0);
         for exponent in [0, 1, 4] {
             let got = matpow(&empty, exponent, 0).unwrap();
             assert_eq!(got.shape(), (0, 0));

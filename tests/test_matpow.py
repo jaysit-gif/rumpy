@@ -95,11 +95,11 @@ def test_bad_out_raises():
 def test_rust_not_square_maps_to_dimension_mismatch(monkeypatch):
     fake = types.ModuleType("rumpy_core")
 
-    def fake_matpow(a, n, leaf_size=64):
-        del a, n, leaf_size
+    def fake_matpow(a, n, force=None):
+        del a, n, force
         raise ValueError("matrix is not square: 2×3")
 
-    fake.matpow = fake_matpow
+    fake.matpow_default = fake_matpow
     monkeypatch.setitem(sys.modules, "nrumpy.rumpy_core", fake)
     monkeypatch.setitem(sys.modules, "rumpy_core", fake)
     with pytest.raises(DimensionMismatchError, match="not square") as caught:
@@ -110,11 +110,11 @@ def test_rust_not_square_maps_to_dimension_mismatch(monkeypatch):
 def test_unexpected_core_failure_is_wrapped(monkeypatch):
     fake = types.ModuleType("rumpy_core")
 
-    def explode(a, n, leaf_size=64):
-        del a, n, leaf_size
+    def explode(a, n, force=None):
+        del a, n, force
         raise RuntimeError("power blew up")
 
-    fake.matpow = explode
+    fake.matpow_default = explode
     monkeypatch.setitem(sys.modules, "nrumpy.rumpy_core", fake)
     monkeypatch.setitem(sys.modules, "rumpy_core", fake)
     with pytest.raises(CoreError, match="power blew up") as caught:

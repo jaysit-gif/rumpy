@@ -1,6 +1,6 @@
 # nrumpy
 
-`nrumpy` multiplies matrices with Strassen's algorithm. The compute is the Rust crate `rumpy-core`, which stores row-major `f64` values. Install the package as `nrumpy` and import `nrumpy`.
+`nrumpy` multiplies matrices. The compute is the Rust crate `rumpy-core`, which stores row-major `f32` and `f64` values. Install the package as `nrumpy` and import `nrumpy`.
 
 ```python
 import nrumpy
@@ -18,9 +18,9 @@ nrumpy.norm([[3.0, 4.0]])
 # 5.0
 ```
 
-`matmul` and `matpow` accept nested lists, tuples of rows, and 2-D NumPy arrays. A NumPy left operand returns a `float64` array. A list or tuple returns a nested list. `trace` sums the main diagonal. `norm` is the Frobenius norm. Both return a Python `float`.
+`matmul` accepts nested lists, tuples of rows, NumPy arrays, and a batch of matrices. A `float32` NumPy left operand stays `float32`. Other numeric arrays use `float64`, and `dtype` can select either type. A list or tuple returns a nested list. `matpow`, `trace`, and `norm` stay `float64`. `trace` sums the main diagonal. `norm` is the Frobenius norm. Both return a Python `float`.
 
-Shapes, `leaf_size`, the `out` buffer, errors, and the Strassen recurrence are in [DOCS.md](https://github.com/jaysit-gif/rumpy/blob/main/DOCS.md).
+Omitting `leaf_size` uses one fused Strassen level when the longest side is even and at least the calibrated threshold, and one classical GEMM otherwise. A rectangle fuses only when every side is at least 8; a shorter side stays one classical GEMM and is not padded to a square. Until `calibrate_fused_threshold()` has run, that threshold is 2048. `NRUMPY_FORCE` or `force` selects `fused`, `classical`, or `auto`. 1-level Strassen has slightly higher rounding error than classical GEMM. Shapes, an explicit `leaf_size`, calibration, the `out` buffer, errors, and timings are in [DOCS.md](https://github.com/jaysit-gif/rumpy/blob/main/DOCS.md).
 
 ## Install
 
@@ -37,6 +37,8 @@ maturin develop --release
 ```
 
 `make dev` runs that command.
+
+`python scripts/compare_fused.py --sizes 1024,2048 --residual` times fused Strassen, classical GEMM, and `numpy.matmul`.
 
 ## License
 

@@ -63,11 +63,25 @@ pub enum Error {
         cols: usize,
     },
 
+    /// Two batches cannot be multiplied because their lengths disagree.
+    ///
+    /// A length of 1 broadcasts across the other batch. Any other pair of
+    /// lengths, including an empty batch beside a batch longer than 1, returns
+    /// this error.
+    #[error("batch mismatch: {left} and {right}")]
+    BatchMismatch {
+        /// Number of matrices in the left batch.
+        left: usize,
+        /// Number of matrices in the right batch.
+        right: usize,
+    },
+
     /// Strassen was asked to split a square whose side is odd.
     ///
-    /// [`crate::matmul`] pads to the next power of two before calling
+    /// A square [`crate::matmul`] pads to the next power of two before calling
     /// [`crate::strassen_matmul`]. A direct call on an odd square larger than
-    /// the leaf returns this error.
+    /// the leaf returns this error. A serial [`f64`] rectangle does not reach
+    /// this split.
     #[error("cannot split an odd {dim}×{dim} matrix into equal quadrants")]
     OddDimension {
         /// The odd side length.

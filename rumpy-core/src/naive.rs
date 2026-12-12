@@ -2,19 +2,15 @@
 //!
 //! [`naive_matmul`] is the `i, k, j` product. It uses [`simd_matmul`] when the
 //! output row is at least four columns wide, and [`scalar_matmul`] for narrower
-//! rows. [`blocked_matmul`] is the same product with loop tiling, and it is
-//! the default leaf of Strassen's algorithm:
-//! [`crate::strassen_matmul`] stops recursing at the leaf size and calls
-//! [`blocked_matmul`] on that block. Tiles at least four columns wide use the
-//! same four-wide kernel.
-
-use wide::f64x4;
+//! rows. [`blocked_matmul`] is the same product with loop tiling. It is the
+//! [`f32`] Strassen leaf. The [`f64`] leaf calls `matrixmultiply::dgemm`.
+//! [`crate::strassen_matmul`] stops recursing at the leaf size and calls that
+//! leaf. Tiles at least four columns wide use the same four-wide kernel
+//! (`wide::f64x4` for [`f64`], `wide::f32x4` for [`f32`]).
 
 use crate::error::Error;
 use crate::matrix::Matrix;
-
-/// Columns handled together by [`simd_matmul`].
-const SIMD_WIDTH: usize = 4;
+use crate::scalar::{Scalar, SIMD_WIDTH};
 
 /// Product `a * b`.
 ///
@@ -29,7 +25,7 @@ const SIMD_WIDTH: usize = 4;
 ///
 /// [`Error::DimensionMismatch`] when `a`'s column count differs from `b`'s
 /// row count.
-pub fn naive_matmul(a: &Matrix, b: &Matrix) -> Result<Matrix, Error> {
+pub fn naive_matmul<T: Scalar>(a: &Matrix<T>, b: &Matrix<T>) -> Result<Matrix<T>, Error> {
     let (m, k, n) = checked_shape(a, b)?;
     if n < SIMD_WIDTH {
         Ok(scalar_product(a, b, m, k, n))
@@ -48,17 +44,18 @@ pub fn naive_matmul(a: &Matrix, b: &Matrix) -> Result<Matrix, Error> {
 ///
 /// [`Error::DimensionMismatch`] when `a`'s column count differs from `b`'s
 /// row count.
-pub fn scalar_matmul(a: &Matrix, b: &Matrix) -> Result<Matrix, Error> {
+pub fn scalar_matmul<T: Scalar>(a: &Matrix<T>, b: &Matrix<T>) -> Result<Matrix<T>, Error> {
     let (m, k, n) = checked_shape(a, b)?;
     Ok(scalar_product(a, b, m, k, n))
 }
 
-/// Product `a * b` with [`f64x4`] along each output row.
+/// Product `a * b` with a four-wide vector along each output row.
 ///
 /// The loops are `i`, then `k`, then `j` in groups of four. `a[(i, k)]` is
-/// broadcast with [`f64x4::splat`]. Each group is loaded from `b`, multiplied,
+/// broadcast across the vector. Each group is loaded from `b`, multiplied,
 /// and added into the running output group. Columns past the last multiple of
 /// four use a scalar loop. A row shorter than four columns is entirely scalar.
+/// [`f64`] uses `wide::f64x4`. [`f32`] uses `wide::f32x4`.
 ///
 /// The `k` order of each output element matches [`scalar_matmul`].
 ///
@@ -66,21 +63,21 @@ pub fn scalar_matmul(a: &Matrix, b: &Matrix) -> Result<Matrix, Error> {
 ///
 /// [`Error::DimensionMismatch`] when `a`'s column count differs from `b`'s
 /// row count.
-pub fn simd_matmul(a: &Matrix, b: &Matrix) -> Result<Matrix, Error> {
+pub fn simd_matmul<T: Scalar>(a: &Matrix<T>, b: &Matrix<T>) -> Result<Matrix<T>, Error> {
     let (m, k, n) = checked_shape(a, b)?;
     Ok(simd_product(a, b, m, k, n))
 }
 
 /// Cache-blocked product `a * b`.
 ///
-/// This is the default leaf for Strassen. A Strassen implementation should
-/// stop recursing at its leaf size and call this function on that block.
-/// Pass the leaf edge as `block_size`.
+/// This is the [`f32`] Strassen leaf, and the kernel [`naive_matmul`] tiles
+/// when the caller wants blocking. [`f64`] Strassen stops at its leaf and
+/// calls `matrixmultiply::dgemm` instead. Pass the tile edge as `block_size`.
 ///
 /// Tiles walk `i`, then `j`, then `k`, so one block of the output stays in
 /// cache while the inner dimension advances. Inside a tile the loops are
 /// still `i, k, j`, matching [`naive_matmul`]. A tile at least four columns
-/// wide updates those columns with [`f64x4`]. A narrower tile stays scalar.
+/// wide updates those columns with [`Scalar::scale_add`]. A narrower tile stays scalar.
 /// `block_size` does not have to divide the dimensions. The last tile on each
 /// axis is shorter.
 ///
@@ -88,12 +85,16 @@ pub fn simd_matmul(a: &Matrix, b: &Matrix) -> Result<Matrix, Error> {
 ///
 /// - [`Error::DimensionMismatch`] when the inner dimensions differ.
 /// - [`Error::InvalidBlockSize`] when `block_size` is zero.
-pub fn blocked_matmul(a: &Matrix, b: &Matrix, block_size: usize) -> Result<Matrix, Error> {
+pub fn blocked_matmul<T: Scalar>(
+    a: &Matrix<T>,
+    b: &Matrix<T>,
+    block_size: usize,
+) -> Result<Matrix<T>, Error> {
     if block_size == 0 {
         return Err(Error::InvalidBlockSize { block_size });
     }
     let (m, k, n) = checked_shape(a, b)?;
-    let mut c = Matrix::zeros(m, n);
+    let mut c = Matrix::<T>::zeros(m, n);
     for i0 in (0..m).step_by(block_size) {
         let i1 = (i0 + block_size).min(m);
         for j0 in (0..n).step_by(block_size) {
@@ -104,8 +105,8 @@ pub fn blocked_matmul(a: &Matrix, b: &Matrix, block_size: usize) -> Result<Matri
                     for t in t0..t1 {
                         let a_it = a.get(i, t);
                         // A tile narrower than four columns takes the scalar
-                        // path inside `scale_add_row`.
-                        scale_add_row(a_it, &b.row(t)[j0..j1], &mut c.row_mut(i)[j0..j1]);
+                        // path inside `Scalar::scale_add`.
+                        T::scale_add(a_it, &b.row(t)[j0..j1], &mut c.row_mut(i)[j0..j1]);
                     }
                 }
             }
@@ -114,7 +115,7 @@ pub fn blocked_matmul(a: &Matrix, b: &Matrix, block_size: usize) -> Result<Matri
     Ok(c)
 }
 
-fn checked_shape(a: &Matrix, b: &Matrix) -> Result<(usize, usize, usize), Error> {
+fn checked_shape<T: Scalar>(a: &Matrix<T>, b: &Matrix<T>) -> Result<(usize, usize, usize), Error> {
     let (rows, cols) = a.shape();
     let (other_rows, other_cols) = b.shape();
     if cols != other_rows {
@@ -128,8 +129,14 @@ fn checked_shape(a: &Matrix, b: &Matrix) -> Result<(usize, usize, usize), Error>
     Ok((rows, cols, other_cols))
 }
 
-fn scalar_product(a: &Matrix, b: &Matrix, m: usize, k: usize, n: usize) -> Matrix {
-    let mut c = Matrix::zeros(m, n);
+fn scalar_product<T: Scalar>(
+    a: &Matrix<T>,
+    b: &Matrix<T>,
+    m: usize,
+    k: usize,
+    n: usize,
+) -> Matrix<T> {
+    let mut c = Matrix::<T>::zeros(m, n);
     for i in 0..m {
         for t in 0..k {
             let a_it = a.get(i, t);
@@ -141,48 +148,21 @@ fn scalar_product(a: &Matrix, b: &Matrix, m: usize, k: usize, n: usize) -> Matri
     c
 }
 
-fn simd_product(a: &Matrix, b: &Matrix, m: usize, k: usize, n: usize) -> Matrix {
-    let mut c = Matrix::zeros(m, n);
+fn simd_product<T: Scalar>(
+    a: &Matrix<T>,
+    b: &Matrix<T>,
+    m: usize,
+    k: usize,
+    n: usize,
+) -> Matrix<T> {
+    let mut c = Matrix::<T>::zeros(m, n);
     for i in 0..m {
         for t in 0..k {
             let a_it = a.get(i, t);
-            scale_add_row(a_it, b.row(t), c.row_mut(i));
+            T::scale_add(a_it, b.row(t), c.row_mut(i));
         }
     }
     c
-}
-
-/// Adds `scale * source` into `dest`.
-///
-/// `source` and `dest` are the same row span of `b` and the output. Groups of
-/// four use [`f64x4`]. A span shorter than four, and any trailing columns, use
-/// a scalar loop.
-fn scale_add_row(scale: f64, source: &[f64], dest: &mut [f64]) {
-    debug_assert_eq!(source.len(), dest.len());
-    if dest.len() < SIMD_WIDTH {
-        scale_add_scalar(scale, source, dest);
-        return;
-    }
-
-    let scale_vec = f64x4::splat(scale);
-    let mut source_chunks = source.chunks_exact(SIMD_WIDTH);
-    let mut dest_chunks = dest.chunks_exact_mut(SIMD_WIDTH);
-    for (src, dst) in source_chunks.by_ref().zip(dest_chunks.by_ref()) {
-        let b_vec = f64x4::new([src[0], src[1], src[2], src[3]]);
-        let sum = f64x4::new([dst[0], dst[1], dst[2], dst[3]]) + scale_vec * b_vec;
-        dst.copy_from_slice(&sum.to_array());
-    }
-    scale_add_scalar(
-        scale,
-        source_chunks.remainder(),
-        dest_chunks.into_remainder(),
-    );
-}
-
-fn scale_add_scalar(scale: f64, source: &[f64], dest: &mut [f64]) {
-    for (dst, src) in dest.iter_mut().zip(source) {
-        *dst += scale * src;
-    }
 }
 
 #[cfg(test)]
@@ -197,7 +177,7 @@ mod tests {
     fn reference(a: &Matrix, b: &Matrix) -> Matrix {
         let (m, k) = a.shape();
         let n = b.shape().1;
-        let mut c = Matrix::zeros(m, n);
+        let mut c = Matrix::<f64>::zeros(m, n);
         for i in 0..m {
             for j in 0..n {
                 let mut acc = 0.0;
@@ -266,8 +246,8 @@ mod tests {
             }
         }
 
-        let empty = Matrix::zeros(0, 2);
-        let right = Matrix::zeros(2, 3);
+        let empty = Matrix::<f64>::zeros(0, 2);
+        let right = Matrix::<f64>::zeros(2, 3);
         let product = naive_matmul(&empty, &right).unwrap();
         assert_eq!(product.shape(), (0, 3));
         assert_eq!(blocked_matmul(&empty, &right, 4).unwrap().shape(), (0, 3));
@@ -275,8 +255,8 @@ mod tests {
 
     #[test]
     fn rejects_incompatible_shapes_and_a_zero_block() {
-        let a = Matrix::zeros(2, 3);
-        let b = Matrix::zeros(4, 2);
+        let a = Matrix::<f64>::zeros(2, 3);
+        let b = Matrix::<f64>::zeros(4, 2);
         let expected = Error::DimensionMismatch {
             rows: 2,
             cols: 3,
@@ -330,6 +310,34 @@ mod tests {
                     "blocked {m}×{k}×{n} block {block}"
                 );
             }
+        }
+    }
+
+    fn filled_f32(rows: usize, cols: usize, salt: i32) -> Matrix<f32> {
+        Matrix::from_vec(
+            rows,
+            cols,
+            (0..rows * cols)
+                .map(|i| ((i as i32 * 3 + salt) % 11 - 5) as f32)
+                .collect(),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn f32_simd_matches_scalar_for_aligned_and_ragged_sizes() {
+        let shapes = [(4, 4, 4), (8, 8, 8), (5, 7, 11), (13, 11, 7), (3, 5, 2)];
+        for (m, k, n) in shapes {
+            let a = filled_f32(m, k, 1);
+            let b = filled_f32(k, n, 4);
+            let expected = scalar_matmul(&a, &b).unwrap();
+            assert_eq!(simd_matmul(&a, &b).unwrap(), expected, "simd {m}×{k}×{n}");
+            assert_eq!(naive_matmul(&a, &b).unwrap(), expected, "naive {m}×{k}×{n}");
+            assert_eq!(
+                blocked_matmul(&a, &b, 3).unwrap(),
+                expected,
+                "blocked {m}×{k}×{n}"
+            );
         }
     }
 }

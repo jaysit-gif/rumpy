@@ -10,7 +10,7 @@ use rumpy_core::{matmul, Error, Matrix};
 fn reference(a: &Matrix, b: &Matrix) -> Matrix {
     let (m, k) = a.shape();
     let n = b.shape().1;
-    let mut c = Matrix::zeros(m, n);
+    let mut c = Matrix::<f64>::zeros(m, n);
     for i in 0..m {
         for j in 0..n {
             let mut acc = 0.0;
@@ -82,8 +82,8 @@ fn leaf_edges_on_five_by_seven() {
     let a = patterned(5, 7, 3);
     let b = patterned(7, 3, 9);
     let expected = reference(&a, &b);
-    // 0 is the triple loop. 1 recurses through the padded 8×8 square.
-    // 32 is larger than every side, including the padded side.
+    // 0 is the triple loop. 1 and 32 are one GEMM: the sides are below the
+    // rectangular fused minimum, and 32 already covers every side.
     for leaf in [0usize, 1, 32] {
         assert_eq!(matmul(&a, &b, leaf).unwrap(), expected, "leaf {leaf}");
     }
@@ -99,8 +99,8 @@ fn dimension_mismatch_is_reported() {
     ];
     for (rows, cols, other_rows, other_cols, leaf) in cases {
         let err = matmul(
-            &Matrix::zeros(rows, cols),
-            &Matrix::zeros(other_rows, other_cols),
+            &Matrix::<f64>::zeros(rows, cols),
+            &Matrix::<f64>::zeros(other_rows, other_cols),
             leaf,
         )
         .unwrap_err();

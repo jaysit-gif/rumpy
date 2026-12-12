@@ -3,7 +3,7 @@ name = "rumpy-core"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.85"
-description = "Row-major f64 matrices for rumpy"
+description = "Row-major f32 and f64 matrices for rumpy"
 license = "MIT OR Apache-2.0"
 keywords = ["matrix", "linear-algebra"]
 categories = ["mathematics", "science"]
@@ -15,12 +15,18 @@ name = "rumpy_core"
 crate-type = ["cdylib", "rlib"]
 
 [features]
-default = []
+default = ["prepacked-gemm"]
+# One-level f64 Strassen writes A~ and B~ in the microkernel layout and calls
+# `matrixmultiply::dgemm_packed`. That GEMM does not pack again.
+# `--no-default-features` keeps three row-major half-matrices and lets
+# `dgemm` pack them a second time.
+prepacked-gemm = []
 # `cargo test` leaves this off: PyO3 is not built and no Python is required.
 # Maturin must pass `--features extension-module`. That enables PyO3 and
 # PyO3's `extension-module`, so the cdylib exports `PyInit_rumpy_core` and
 # does not link libpython. The interpreter provides those symbols when the
-# extension is imported.
+# extension is imported. Default features stay on, so the extension keeps
+# `prepacked-gemm`.
 extension-module = ["pyo3/extension-module"]
 
 [dependencies]
@@ -28,9 +34,13 @@ extension-module = ["pyo3/extension-module"]
 rayon = "1.12"
 thiserror = "2"
 pyo3 = { version = "0.30", optional = true }
-# Stable SIMD. `f64x4` is four `f64` lanes; this crate does not use nightly
-# `std::simd`.
+# Stable SIMD. `f64x4` and `f32x4` are four lanes; this crate does not use
+# nightly `std::simd`.
 wide = "0.7"
+# Pure-Rust f64 GEMM for the Strassen leaf. No C compiler and no system BLAS,
+# so maturin and cibuildwheel stay as they are. The `threading` feature stays
+# off: a leaf must not start its own pool. Strassen parallelism stays in rayon.
+matrixmultiply = "0.3"
 
 [dev-dependencies]
 criterion = "0.8"
@@ -41,4 +51,8 @@ harness = false
 
 [[bench]]
 name = "matmul"
+harness = false
+
+[[bench]]
+name = "fused"
 harness = false

@@ -1,22 +1,27 @@
-//! Dense row-major `f64` matrix.
+//! Dense row-major matrix.
 //!
 //! Element `(row, col)` is stored at index `row * cols + col`. The buffer
 //! length is always `rows * cols`. Fields stay private so callers cannot
-//! break that length.
+//! break that length. The default element type is [`f64`]. [`f32`] uses the
+//! same layout.
 
 use crate::error::Error;
+use crate::scalar::Scalar;
 use std::fmt;
 
-/// Dense matrix of [`f64`] values in row-major order.
+/// Dense matrix of [`Scalar`] values in row-major order.
+///
+/// The default scalar is [`f64`], so existing `Matrix` signatures stay
+/// `Matrix<f64>`. [`f32`] selects the single-precision kernels.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Matrix {
+pub struct Matrix<T: Scalar = f64> {
     rows: usize,
     cols: usize,
-    data: Vec<f64>,
+    data: Vec<T>,
 }
 
-impl Matrix {
-    /// `rows × cols` matrix filled with `0.0`.
+impl<T: Scalar> Matrix<T> {
+    /// `rows × cols` matrix filled with [`Scalar::ZERO`].
     ///
     /// # Panics
     ///
@@ -29,7 +34,7 @@ impl Matrix {
         Self {
             rows,
             cols,
-            data: vec![0.0; len],
+            data: vec![T::ZERO; len],
         }
     }
 
@@ -39,7 +44,7 @@ impl Matrix {
     ///
     /// - [`Error::DimensionOverflow`] if `rows * cols` overflows `usize`.
     /// - [`Error::InvalidData`] if `data.len()` is not `rows * cols`.
-    pub fn from_vec(rows: usize, cols: usize, data: Vec<f64>) -> Result<Self, Error> {
+    pub fn from_vec(rows: usize, cols: usize, data: Vec<T>) -> Result<Self, Error> {
         let Some(expected) = rows.checked_mul(cols) else {
             return Err(Error::DimensionOverflow { rows, cols });
         };
@@ -76,7 +81,7 @@ impl Matrix {
     /// Panics if the index is outside the shape. In debug builds the
     /// row-major helper checks the index before the buffer is touched.
     #[inline]
-    pub fn get(&self, row: usize, col: usize) -> f64 {
+    pub fn get(&self, row: usize, col: usize) -> T {
         self.data[self.offset(row, col)]
     }
 
@@ -86,9 +91,21 @@ impl Matrix {
     ///
     /// Panics if the index is outside the shape.
     #[inline]
-    pub fn set(&mut self, row: usize, col: usize, value: f64) {
+    pub fn set(&mut self, row: usize, col: usize, value: T) {
         let offset = self.offset(row, col);
         self.data[offset] = value;
+    }
+
+    /// Full row-major buffer, length `rows * cols`.
+    #[inline]
+    pub(crate) fn as_slice(&self) -> &[T] {
+        &self.data
+    }
+
+    /// Mutable row-major buffer, length `rows * cols`.
+    #[inline]
+    pub(crate) fn as_mut_slice(&mut self) -> &mut [T] {
+        &mut self.data
     }
 
     /// Borrows row `row` as a contiguous slice of length `cols`.
@@ -98,7 +115,7 @@ impl Matrix {
     /// Panics if `row` is outside the matrix. Debug builds check the row
     /// before the slice is formed.
     #[inline]
-    pub(crate) fn row(&self, row: usize) -> &[f64] {
+    pub(crate) fn row(&self, row: usize) -> &[T] {
         debug_assert!(
             row < self.rows,
             "row {row} out of bounds for a {}×{} matrix",
@@ -116,7 +133,7 @@ impl Matrix {
     /// Panics if `row` is outside the matrix. Debug builds check the row
     /// before the slice is formed.
     #[inline]
-    pub(crate) fn row_mut(&mut self, row: usize) -> &mut [f64] {
+    pub(crate) fn row_mut(&mut self, row: usize) -> &mut [T] {
         debug_assert!(
             row < self.rows,
             "row {row} out of bounds for a {}×{} matrix",
@@ -215,7 +232,7 @@ impl Matrix {
         Ok(out)
     }
 
-    fn elementwise(&self, other: &Self, op: impl Fn(f64, f64) -> f64) -> Result<Self, Error> {
+    fn elementwise(&self, other: &Self, op: impl Fn(T, T) -> T) -> Result<Self, Error> {
         if self.shape() != other.shape() {
             let (other_rows, other_cols) = other.shape();
             return Err(Error::DimensionMismatch {
@@ -239,7 +256,7 @@ impl Matrix {
     /// The result is also row-major: output `(col, row)` is input `(row, col)`.
     #[must_use]
     pub fn transpose(&self) -> Self {
-        let mut data = vec![0.0; self.data.len()];
+        let mut data = vec![T::ZERO; self.data.len()];
         for row in 0..self.rows {
             for col in 0..self.cols {
                 data[col * self.rows + row] = self.data[self.offset(row, col)];
@@ -339,7 +356,7 @@ pub fn norm(matrix: &Matrix) -> f64 {
     scale * sum_squares.sqrt()
 }
 
-impl fmt::Display for Matrix {
+impl<T: Scalar> fmt::Display for Matrix<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         writeln!(f, "{}×{}", self.rows, self.cols)?;
         for row in 0..self.rows {
@@ -365,7 +382,7 @@ mod tests {
 
     #[test]
     fn zeros_and_from_vec_agree_on_shape_and_row_major_order() {
-        let zeros = Matrix::zeros(2, 3);
+        let zeros = Matrix::<f64>::zeros(2, 3);
         assert_eq!(zeros.shape(), (2, 3));
         assert_eq!(zeros.get(0, 0), 0.0);
         assert_eq!(zeros.get(1, 2), 0.0);
@@ -395,7 +412,7 @@ mod tests {
 
         let dim = 1usize << (usize::BITS / 2);
         assert!(matches!(
-            Matrix::from_vec(dim, dim, Vec::new()),
+            Matrix::from_vec(dim, dim, Vec::<f64>::new()),
             Err(Error::DimensionOverflow { rows, cols }) if rows == dim && cols == dim
         ));
     }
@@ -407,8 +424,8 @@ mod tests {
 
         let rectangular = Matrix::from_vec(2, 3, vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0]).unwrap();
         assert!(!rectangular.is_power_of_two_dims());
-        assert!(!Matrix::zeros(0, 4).is_power_of_two_dims());
-        assert!(Matrix::zeros(1, 1).is_power_of_two_dims());
+        assert!(!Matrix::<f64>::zeros(0, 4).is_power_of_two_dims());
+        assert!(Matrix::<f64>::zeros(1, 1).is_power_of_two_dims());
 
         let transposed = rectangular.transpose();
         assert_eq!(transposed.shape(), (3, 2));
@@ -419,7 +436,7 @@ mod tests {
         assert_eq!(transposed.transpose(), rectangular);
 
         assert_eq!(rectangular.to_string(), "2×3\n[1 2 3]\n[4 5 6]");
-        assert_eq!(Matrix::zeros(0, 3).to_string(), "0×3\n");
+        assert_eq!(Matrix::<f64>::zeros(0, 3).to_string(), "0×3\n");
     }
 
     #[test]
@@ -435,7 +452,7 @@ mod tests {
             Matrix::from_vec(2, 2, vec![-4.0, 3.0, 3.0, 0.0]).unwrap()
         );
         assert!(matches!(
-            left.add(&Matrix::zeros(2, 1)),
+            left.add(&Matrix::<f64>::zeros(2, 1)),
             Err(Error::DimensionMismatch { .. })
         ));
 
@@ -458,8 +475,8 @@ mod tests {
         assert_eq!(trace(&wide), 6.0);
         assert_eq!(trace(&wide.transpose()), 6.0);
 
-        assert_eq!(trace(&Matrix::zeros(0, 4)), 0.0);
-        assert_eq!(trace(&Matrix::zeros(3, 0)), 0.0);
+        assert_eq!(trace(&Matrix::<f64>::zeros(0, 4)), 0.0);
+        assert_eq!(trace(&Matrix::<f64>::zeros(3, 0)), 0.0);
 
         let off_diagonal_nan = Matrix::from_vec(2, 2, vec![1.0, f64::NAN, 4.0, 2.0]).unwrap();
         assert_eq!(trace(&off_diagonal_nan), 3.0);
@@ -471,8 +488,8 @@ mod tests {
     fn frobenius_norm_matches_the_square_root_of_the_sum_of_squares() {
         let triple = Matrix::from_vec(1, 2, vec![3.0, -4.0]).unwrap();
         assert_eq!(norm(&triple), 5.0);
-        assert_eq!(norm(&Matrix::zeros(0, 0)), 0.0);
-        assert_eq!(norm(&Matrix::zeros(2, 3)), 0.0);
+        assert_eq!(norm(&Matrix::<f64>::zeros(0, 0)), 0.0);
+        assert_eq!(norm(&Matrix::<f64>::zeros(2, 3)), 0.0);
 
         let identity = Matrix::from_vec(2, 2, vec![1.0, 0.0, 0.0, 1.0]).unwrap();
         assert_eq!(norm(&identity), 2.0_f64.sqrt());

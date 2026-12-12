@@ -1,7 +1,8 @@
 //! Naive, blocked, Strassen, and parallel Strassen on square powers of two.
 //!
-//! Strassen's leaf and the blocked kernel's tile are both 64. Parallel
-//! Strassen forks only at side 256 and above ([`rumpy_core::PARALLEL_CUTOFF`]),
+//! Strassen's `f64` leaf is a `matrixmultiply` GEMM at side 64. The blocked
+//! kernel's tile is also 64. Parallel Strassen forks only at side 256 and
+//! above ([`rumpy_core::PARALLEL_CUTOFF`]),
 //! so 64 and 128 run the same recurrence as serial Strassen.
 //!
 //! Sides of 512 and 1024 take hundreds of milliseconds per product, so their
