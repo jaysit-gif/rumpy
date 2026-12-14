@@ -4,6 +4,9 @@ on:
   push:
     tags:
       - "v*"
+  # Builds the current main tree and uploads any wheels PyPI does not have.
+  # Used to add macOS wheels to a version that already published Linux and Windows.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -15,11 +18,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest] # <-- Removed macos-latest
+        os: [ubuntu-latest, windows-latest, macos-latest, macos-15-intel]
     steps:
       - uses: actions/checkout@v4
 
-      # Windows compiles directly on the runner. Linux compiles inside the
+      # macOS and Windows compile on the runner. Linux compiles inside the
       # manylinux image, which gets its own toolchain below.
       - uses: dtolnay/rust-toolchain@stable
 
@@ -32,6 +35,10 @@ jobs:
             curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |
             sh -s -- -y --profile minimal --default-toolchain stable
           CIBW_ENVIRONMENT_LINUX: PATH="$HOME/.cargo/bin:$PATH"
+          # macos-latest is Apple Silicon and targets 11.0. Intel CPython
+          # 3.10 and 3.11 default to 10.9, which rustc rejects. 10.13 is
+          # also the floor for CPython 3.12.
+          CIBW_ENVIRONMENT_MACOS: ${{ matrix.os == 'macos-15-intel' && 'MACOSX_DEPLOYMENT_TARGET=10.13' || 'MACOSX_DEPLOYMENT_TARGET=11.0' }}
 
       - uses: actions/setup-python@v5
         if: runner.os == 'Linux'
@@ -66,4 +73,7 @@ jobs:
           merge-multiple: true
           path: dist
 
+      # Existing files stay. A dispatch can add macOS wheels to the current version.
       - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true
