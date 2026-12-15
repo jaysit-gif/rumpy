@@ -6,18 +6,17 @@
 //! NRUMPY_BENCH_REPEATS=1 cargo bench --bench fused
 //! ```
 //!
-//! Three algorithms, all f64 and row-major:
+//! Three algorithms, all f64 and row-major. None of them calls a BLAS library.
 //!
-//! - `classical`: `strassen_matmul` with `leaf_size = n`, one `dgemm`.
-//! - `copying`: the old one-level Strassen. Quadrants and the seven products
-//!   are real matrices. Each product is a leaf GEMM (`leaf_size = n/2`), so
-//!   this does not enter the fused path.
-//! - `fused`: `strassen_matmul` with `leaf_size = n/2`.
+//! - `classical GEMM`: `strassen_matmul` with `leaf_size = n`, one `dgemm`.
+//! - `classical Strassen`: one copying Strassen level. Quadrants and the seven
+//!   products are real matrices. Each product is a leaf GEMM (`leaf_size = n/2`),
+//!   so this does not enter the fused path.
+//! - `one-level fused`: `strassen_matmul` with `leaf_size = n/2`.
 //!
 //! `peak` is the high-water of bytes allocated during the call and not yet
 //! freed. The two inputs are allocated before the timer and are not included.
-//! `extra` is `peak` minus the `n×n` result. NumPy is measured by
-//! `scripts/compare_fused.py`.
+//! `extra` is `peak` minus the `n×n` result.
 //!
 //! With `prepacked-gemm` (the default), the fused product allocates its
 //! panels once. `total` equals `peak`, and the Frobenius gap against the
@@ -253,7 +252,7 @@ fn main() {
     let fused_gap = norm(&fused(&a, &b).sub(&reference).unwrap());
     let copying_gap = norm(&copying_one_level(&a, &b).sub(&reference).unwrap());
     println!(
-        "check n={smallest}: Frobenius fused-classical {fused_gap:.3e}, copying-classical {copying_gap:.3e}"
+        "check n={smallest}: Frobenius one-level-fused {fused_gap:.3e}, classical-Strassen {copying_gap:.3e}"
     );
     if fused_gap != 0.0 || copying_gap > 1e-6 {
         eprintln!("correctness check failed at n={smallest}: fused gap {fused_gap:.3e}");
@@ -261,7 +260,7 @@ fn main() {
     }
 
     println!(
-        "{:>6}  {:<10}  {:>10}  {:>10}  {:>10}  {:>10}",
+        "{:>6}  {:<18}  {:>10}  {:>10}  {:>10}  {:>10}",
         "n", "algorithm", "median_ms", "peak_MiB", "extra_MiB", "total_MiB"
     );
     for n in sizes {
@@ -269,9 +268,9 @@ fn main() {
         let b = fill(n, 4);
         let count = repeats(n);
         let runs: [(&str, Algorithm); 3] = [
-            ("classical", classical),
-            ("copying", copying_one_level),
-            ("fused", fused),
+            ("classical GEMM", classical),
+            ("classical Strassen", copying_one_level),
+            ("one-level fused", fused),
         ];
         for (name, algorithm) in runs {
             let mut samples = Vec::with_capacity(count);
@@ -279,7 +278,7 @@ fn main() {
                 samples.push(measure(|| algorithm(&a, &b)));
             }
             #[cfg(feature = "prepacked-gemm")]
-            if name == "fused" {
+            if name == "one-level fused" {
                 for sample in &samples {
                     if sample.total != sample.peak {
                         eprintln!(
@@ -295,7 +294,7 @@ fn main() {
             let total = median_bytes(&mut samples, |sample| sample.total);
             let extra = peak.saturating_sub(result_bytes(n));
             println!(
-                "{n:>6}  {name:<10}  {millis:>10.2}  {:>10.2}  {:>10.2}  {:>10.2}",
+                "{n:>6}  {name:<18}  {millis:>10.2}  {:>10.2}  {:>10.2}  {:>10.2}",
                 mib(peak),
                 mib(extra),
                 mib(total),
@@ -317,5 +316,4 @@ fn main() {
         println!("Fused workspace is 3 * (n/2)² f64s, reused across the seven products.");
         println!("dgemm may allocate its own packing buffers on top of that pool.");
     }
-    println!("NumPy: python scripts/compare_fused.py");
 }

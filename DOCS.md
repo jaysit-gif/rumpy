@@ -216,48 +216,42 @@ On this machine the `512` and `1024` probes both kept the classical GEMM, so `"a
 
 ### One-level fused Strassen
 
-This is a separate release run of the Rust harness `cargo bench --bench fused`. It does not include the Python round trip in the table above. The matrices are square `f64` values with small integer entries. Each cell is the median of 3 repeats. The harness warms each call once before those repeats.
+This is a release run of `cargo bench --bench fused` on a 12th Gen Intel Core i5-1235U. The harness times three square `f64` paths in `matrixmultiply`: classical GEMM, classical Strassen, and one-level fused Strassen. Each cell is the median of 3 repeats after one warmup. The entries are small integers.
 
 ```bash
 NRUMPY_BENCH_SIZES=1024,2048,4096,8192 NRUMPY_BENCH_REPEATS=3 cargo bench --bench fused --offline
 ```
 
-The installed package can time the same choice, plus NumPy, without the Rust harness:
-
-```bash
-python scripts/compare_fused.py --sizes 1024,2048 --residual
-```
-
-`force="fused"` is one Strassen level and `force="classical"` is one GEMM. The table is `n`, `classical_ms`, `fused_ms`, `numpy_ms`, and those two times as ratios. `--residual` adds the Frobenius norm of fused minus classical for one random pair per size. Sizes may also be set with `NRUMPY_BENCH_SIZES`. The default list is `1024,2048,4096,8192`.
-
-![Release fused bench for n = 1024, 2048, 4096, and 8192](benchmarks.png)
+![Release bench for classical GEMM, classical Strassen, and one-level fused Strassen](benchmarks.png)
 
 Three algorithms:
 
-- `classical` is `strassen_matmul` with `leaf_size = n`, so the square is one `matrixmultiply` `dgemm`.
-- `copying` is one Strassen level whose quadrants and seven products are owned matrices. Each product is a leaf GEMM.
-- `fused` is `strassen_matmul` with `leaf_size = n/2`. That is one Strassen level. Quadrant sums are packed into the GEMM panels and multiplied with `dgemm_packed`.
+- `classical GEMM` is `strassen_matmul` with `leaf_size = n`, so the square is one `matrixmultiply` `dgemm`.
+- `classical Strassen` is one Strassen level whose quadrants and seven products are owned matrices. Each product is a leaf GEMM.
+- `one-level fused` is `strassen_matmul` with `leaf_size = n/2`. Quadrant sums are packed into the GEMM panels and multiplied with `dgemm_packed`.
 
-`peak_MiB` is the high-water of allocations made inside the call. The two inputs are allocated before the timer and are excluded. `extra_MiB` subtracts the `n×n` result from that peak. `total_MiB` sums every allocation made during the call, including buffers that were freed. The fused pool is two kernel panels plus one `(n/2)²` product. `dgemm_packed` does not allocate, so fused `total_MiB` equals fused `peak_MiB`.
+`peak_MiB` is the high-water of allocations made inside the call. The two inputs are allocated before the timer and are excluded. `extra_MiB` subtracts the `n×n` result from that peak. `total_MiB` sums every allocation made during the call, including buffers that were freed. The fused pool is two kernel panels plus one `(n/2)²` product. `dgemm_packed` does not allocate, so one-level fused `total_MiB` equals `peak_MiB`.
 
-The check at `n=1024` printed Frobenius gaps of `0.000e0` for fused against classical and for copying against classical.
+The check at `n=1024` printed Frobenius gaps of `0.000e0` for one-level fused against classical GEMM and for classical Strassen against classical GEMM.
 
 | n | algorithm | median_ms | peak_MiB | extra_MiB | total_MiB |
 | --- | --- | ---: | ---: | ---: | ---: |
-| 1024 | classical | 132.00 | 10.12 | 2.12 | 10.12 |
-| 1024 | copying | 165.17 | 46.00 | 38.00 | 81.88 |
-| 1024 | fused | 139.82 | 11.12 | 3.12 | 11.12 |
-| 2048 | classical | 1099.04 | 34.12 | 2.12 | 34.12 |
-| 2048 | copying | 1127.26 | 184.00 | 152.00 | 310.88 |
-| 2048 | fused | 1039.05 | 42.12 | 10.12 | 42.12 |
-| 4096 | classical | 8580.24 | 130.12 | 2.12 | 130.12 |
-| 4096 | copying | 8381.81 | 736.00 | 608.00 | 1198.88 |
-| 4096 | fused | 8038.79 | 162.12 | 34.12 | 162.12 |
-| 8192 | classical | 67857.16 | 514.12 | 2.12 | 514.12 |
-| 8192 | copying | 63523.82 | 2944.00 | 2432.00 | 4750.88 |
-| 8192 | fused | 62175.96 | 642.12 | 130.12 | 642.12 |
+| 1024 | classical GEMM | 197.32 | 10.12 | 2.12 | 10.12 |
+| 1024 | classical Strassen | 202.02 | 46.00 | 38.00 | 81.88 |
+| 1024 | one-level fused | 142.48 | 11.12 | 3.12 | 11.12 |
+| 2048 | classical GEMM | 1098.91 | 34.12 | 2.12 | 34.12 |
+| 2048 | classical Strassen | 1183.28 | 184.00 | 152.00 | 310.88 |
+| 2048 | one-level fused | 1078.27 | 42.12 | 10.12 | 42.12 |
+| 4096 | classical GEMM | 8663.79 | 130.12 | 2.12 | 130.12 |
+| 4096 | classical Strassen | 8344.38 | 736.00 | 608.00 | 1198.88 |
+| 4096 | one-level fused | 7932.11 | 162.12 | 34.12 | 162.12 |
+| 8192 | classical GEMM | 69266.29 | 514.12 | 2.12 | 514.12 |
+| 8192 | classical Strassen | 63041.39 | 2944.00 | 2432.00 | 4750.88 |
+| 8192 | one-level fused | 63283.98 | 642.12 | 130.12 | 642.12 |
 
-At `1024`, fused takes 139.82 ms and classical takes 132.00 ms. From `2048` through `8192`, fused is the fastest of the three. Fused extra memory is 3.12, 10.12, 34.12, and 130.12 MiB. Copying extra memory at those sizes is 38.00, 152.00, 608.00, and 2432.00 MiB. Fused `total_MiB` equals `peak_MiB` on every row.
+One-level fused is the fastest of the three at 1024, 2048, and 4096. At 8192 the classical Strassen median is 63041.39 ms and the one-level fused median is 63283.98 ms. Classical GEMM is the slowest row at 4096 and at 8192. Fused extra memory is 3.12, 10.12, 34.12, and 130.12 MiB. Classical Strassen extra memory at those sizes is 38.00, 152.00, 608.00, and 2432.00 MiB. Fused `total_MiB` equals `peak_MiB` on every row.
+
+`scripts/compare_fused.py` writes a separate table that also times `numpy.matmul`.
 
 1-level Strassen has slightly higher rounding error than classical GEMM. These rows used small integers, and that harness check matched exactly. A general `float64` product still rounds the seven quadrant sums, so the fused result can differ from one `dgemm` by a small multiple of unit roundoff.
 

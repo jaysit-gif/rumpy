@@ -38,7 +38,7 @@ maturin develop --release
 
 `make dev` runs that command.
 
-`python scripts/compare_fused.py --sizes 1024,2048 --residual` times fused Strassen, classical GEMM, and `numpy.matmul`.
+`NRUMPY_BENCH_SIZES=1024,2048,4096,8192 NRUMPY_BENCH_REPEATS=3 cargo bench --bench fused --offline` times classical GEMM, classical Strassen, and one-level fused Strassen.
 
 ## License
 
